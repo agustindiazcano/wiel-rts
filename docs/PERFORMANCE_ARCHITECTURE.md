@@ -95,3 +95,93 @@ Allocation control with the iter alloc-meter build and sandbox/allocs.txt covere
 The legacy squad, big_maps and bigcity scripts also ran in release, but overlapped compilation. Exclude those numbers from acceptance. On the long crossing all ten worst frames reported loading=false, with up to 590 ms in submit. Rerun without compilation before attributing the stalls. A short run cannot establish sustained capacity, energy use or performance on discrete GPUs.
 
 **Decision.** In the three short dispersed trials, 2,000 was the highest count tested under 33.33 ms p95 (23.31, 28.25 and 21.90 ms). No nonzero count stayed within 16.67 ms p95 on all repeats. The market main pass consumed a median 35.57 ms against 5.82 ms for CPU update. Investigate the main pass before predicting benefits from CPU scheduling. Shadow resolution alone did not reliably meet either budget. The repeated 1024 control drifted materially. Peak working set ranged from 1,475 to 1,513 MiB. This is a baseline with no claimed speedup.
+
+## P1 visibility trial (2026-12-31)
+
+Same profiling build as P0. Twelve allies and 120 infected at the market entrance, 56 hostile spheres in view, 30 warmup frames and 180 timed frames. Repeated the same map and seed in ABBAAB order. A used the existing closest-hit implementation. B returned early in World::seen after finding a live obstruction in each group of colliders. World::in_sight still requires the nearest surface kind. Weapons and the recovery path for moved colliders stayed unchanged.
+
+| Variant | FPS range | CPU update ms | GPU ms | p95 / p99 ms | WS MiB | B/frame | Survivors |
+|---|---|---|---|---|---|---|---|
+| A | 23.3–36.9 | 4.542 | 38.00 | 43.67 / 306.00 | 1261 | 444574 | 106, 100, 100 |
+| B | 26.0–35.3 | 4.575 | 34.39 | 37.56 / 240.63 | 1261 | 446289 | 108, 96, 101 |
+
+Reject B. CPU time did not improve consistently. Even control repetitions ended with different survivors, so the FPS and GPU differences cannot establish a benefit. The main pass still accounts for most GPU time. Before further AI experiments, isolate map resets and compare targets and paths frame by frame. Nav::field already caches flow fields by destination. No additional cache was introduced without movement and invalidation coverage.
+
+## P2 fresh-view streaming (2026-12-31)
+
+PR #173 uses a preallocated min-priority queue only for fresh views. All three initial views loaded 59 blocks and 2,479 pieces with one shadow redraw. Median streaming time fell from 5.623 to 2.830 ms. Ordinary updates retain the original selection and stage budget.
+
+The local P0 release build alternated full scans and a heap in ABBAAB order on EMPTY CITY, with no squad or hostiles. At the same initial location the scan took 4.678, 5.623 and 7.531 ms. The queue took 2.479, 2.830 and 3.566 ms. This is City::stream time, excluding map generation and presentation. The gain is 2.793 ms (49.7%) on the median fresh view. Queue storage reserves one 16-byte entry per block on this machine, about 21.4 KiB including the surrounding ring. Lower block indices win equal distances.
+
+The following medians describe the broader experimental switch including ordinary updates. Times are in ms. The crossing covers 720 frames. The jump window starts after the first frame.
+
+| Route | Selector | FPS range | CPU update | GPU | p95 / p99 | WS MiB | B/frame |
+|---|---|---|---|---|---|---|---|
+| Crossing | Scan | 71.4–134.9 | 0.338 | 9.72 | 16.81 / 28.85 | 1256 | 9926 |
+| Crossing | Queue | 55.3–146.4 | 0.268 | 7.69 | 11.31 / 13.54 | 1253 | 9926 |
+| Jump recovery | Scan | 75.9–146.9 | 0.283 | 11.21 | 10.50 / 19.69 | 1255 | 7056 |
+| Jump recovery | Queue | 75.7–160.8 | 0.260 | 9.73 | 9.35 / 195.64 | 1254 | 7039 |
+
+Reject queueing every frame. The jump tail regressed and crossing FPS ranges overlap. The retained code leaves slot eviction, taken vehicles, shadows, the six stages and speculative work unchanged. It rebuilds the queue after eviction on each fresh view and uses the existing linear scan on all timed calls. The ordering test checks equal priorities against stable sorting and verifies capacity. Existing traversal tests exercise repeated fresh views, eviction and memory stability.
+
+## P3 creature uploads (2026-12-31)
+
+Reject the creature buffer cache. It saved 32,000 B/frame when frozen, with matching captures. Moving crowds showed little saving and worse p95. Keep the optional engine counters.
+
+Local engine a744d05 with a temporary buffer mirror. Each near, far and shadow group was compared byte for byte. A single write spanned the first and last changed groups. Buffer growth invalidated history and forced a full refresh. The control wrote the full buffer and cleared history. Both variants reserved mirror capacity. The 500-enemy scene had all 500 spheres in view and no HUD. ABBAAB order, 180 frames per window, three repetitions each. Peak process WS was 1,358 MiB.
+
+| Scene | Write policy | FPS (range) | CPU update ms | GPU ms | p95 / p99 ms | WS MiB | B/frame |
+|---|---|---|---|---|---|---|---|
+| Frozen | Full | 47.5 (45.9–69.5) | 0 | 20.54 | 25.63 / 216.39 | 1226 | 47096 |
+| Frozen | Cached | 62.1 (38.7–73.4) | 0 | 15.39 | 25.71 / 40.07 | 1226 | 15096 |
+| Moving | Full | 73.0 (35.5–73.3) | 5.18 | 13.44 | 17.55 / 19.32 | 1226 | 47176 |
+| Moving | Cached | 64.0 (34.7–64.1) | 6.54 | 15.12 | 22.74 / 27.32 | 1226 | 47118 |
+
+Frozen screenshots matched byte for byte. No reliable pacing improvement met the acceptance rule. The frozen path skipped one staging call. The main GPU pass remains the larger cost. Since the candidate failed the moving control, it was removed before testing more buffer classes or shipping any retained mirror.
+
+## P4 dynamic crowd batches (2026-12-31)
+
+Keep static partitions for the tested crowd. The fastest dynamic batch still spent 399 µs in the range kernel against 375 µs for static dispatch. Dense heaps bypassed this kernel entirely.
+
+A temporary local engine variant built the grid once and handed out disjoint aligned ranges via an atomic counter. The serial path below 256 remained in place. A targeted 1,031-unit parity test compared all five output arrays against serial results with static dispatch and batches of 8, 16, 32, 64 and 128. All matched. Dispatch timing excludes grid construction and includes the closing update.
+
+Three 120-frame repeats per variant at four threads, with 1,000 active hostiles, 364 in the frustum at entry and 369 at exit. The four variants ran in forward, reverse and mixed order in one process. Each sent 243,901 B/frame with 1,227 MiB resident. Process peak was 1,358 MiB.
+
+| Dispatch | Kernel µs | FPS (range) | Update ms | GPU ms | p95 / p99 ms |
+|---|---|---|---|---|---|
+| Static | 375 | 85.3 (80.4–90.0) | 5.79 | 11.37 | 14.45 / 15.01 |
+| 32 | 447 | 79.1 (78.3–79.6) | 6.96 | 11.82 | 15.40 / 18.55 |
+| 64 | 399 | 82.3 (73.4–87.2) | 6.36 | 11.75 | 14.36 / 15.51 |
+| 128 | 407 | 77.3 (58.3–80.4) | 6.74 | 12.63 | 15.53 / 17.70 |
+
+The second workload used four groups of 250 infected. With bodies off the ground the game follows its heap-aware physics path. The measured parallel call count was zero in all twelve windows. Those FPS differences cannot be attributed to the scheduler. Per-worker finish times and an uneven workload that actually enters the kernel remain open. No evidence yet justifies adding stealing queues.
+
+## P5 crowd concurrency (2026-12-31)
+
+No adaptive policy retained. The short fixed sweep favored one thread for total frame pacing. Four threads finished the range kernel faster. The sustained controller trial did not isolate a repeatable whole-frame gain. The shipped worker policy stays unchanged.
+
+### Fixed sweep
+
+1,000 active hostiles on Earth with 364 in the frustum, Toaster, 120 frames per window. Three repeats in one process in forward, reverse and mixed order. All sent 243,901 B/frame with 1,228 MiB resident and 1,359 MiB peak process WS. Only the separation range worker count changed. One thread ran the entire range after the same grid build.
+
+| Threads including caller | FPS (range) | Kernel µs | CPU update ms | GPU ms | p95 / p99 ms |
+|---|---|---|---|---|---|
+| 1 | 92.6 (85.6–106.0) | 824 | 6.46 | 10.45 | 12.27 / 14.01 |
+| 2 | 89.2 (84.9–90.6) | 585 | 6.56 | 10.73 | 14.19 / 15.60 |
+| 3 | 86.2 (83.0–88.5) | 481 | 6.74 | 11.07 | 14.02 / 15.70 |
+| 4 | 84.0 (81.6–84.7) | 443 | 7.10 | 11.32 | 15.24 / 16.78 |
+
+### Warm runs
+
+After warmup, alternate fixed one-thread and adaptive ranges in ABBAAB order. Each block includes at least 50 timed seconds. Each workload runs for over five measured minutes across both policies. Reset hostiles between 240-frame windows. Fight with 18 allies on Earth or move from the same starting point with 500 hostiles on Big City. Report medians of window statistics, including medians of window percentiles. Duration is estimated from frame counts and rounded FPS. For travel this measures repeated short crossings. State outside the wave, such as accumulated rewards, persists. This is a policy screen, not a deterministic replay.
+
+An external sandbox driver averaged the last three adaptive windows of update and GPU time. Above a 15% difference it added one thread if CPU update took longer or removed one if GPU time was higher. Start at four, clamp to one through four, wait three windows between adjustments. Changes apply between jobs. This driver exercises only crowd range dispatch.
+
+| Scene | Policy | Timed s | Changes | Active / frustum | FPS | CPU ms | GPU ms | p95 ms | p99 ms | WS MiB | B/frame |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| combat | fixed | 160.2 | 0 | 1000 / 358 | 58.30 | 9.98 | 15.93 | 20.66 | 154.34 | 1206 | 396286 |
+| combat | adaptive | 157.6 | 3 | 1000 / 359 | 53.60 | 10.65 | 17.03 | 24.70 | 45.79 | 1206 | 396622 |
+| travel | fixed | 154.4 | 0 | 500 / 8 | 93.25 | 5.23 | 9.32 | 15.54 | 20.77 | 1172 | 153016 |
+| travel | adaptive | 152.8 | 3 | 500 / 8 | 85.10 | 5.80 | 9.88 | 16.88 | 31.61 | 1172 | 153390 |
+
+The controller stepped down from four threads to one in each workload and stayed there. Travel p95 and p99 worsened. Combat p99 improved but p95 and median throughput worsened. Differences after convergence include run-to-run noise. No basis for changing the default or claiming energy savings. The next target is the main render pass, particularly on TOWN.
