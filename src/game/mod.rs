@@ -26,6 +26,7 @@ pub mod cinematic;
 pub mod chimera;
 pub mod civilians;
 pub mod cocoon;
+pub mod crafted;
 pub mod crew;
 pub mod dice;
 pub mod crowd;
@@ -129,6 +130,12 @@ pub mod world;
 pub mod wounded;
 pub mod xeno_drop;
 pub mod zombie;
+
+/// Threads for the kernels of the engine, counted once: on Linux each count opens files and asks for memory.
+pub fn workers() -> usize {
+    static COUNT: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    *COUNT.get_or_init(wiel_engine::physics::default_threads)
+}
 
 fn impact_sfx(material: ImpactMaterial) -> Sfx {
     match material {
@@ -699,8 +706,10 @@ impl Game {
         if self.editor.active && self.camera.is_command() {
             self.toggle_command();
         }
+        models::decks::clear();
         self.world = if map == MapId::Custom { self.editor.load_made(self.workshop.slot) } else { World::generate(map) };
         self.editor.open_map(&mut self.world);
+        self.world.lay_decks();
         if let Some(made) = &self.world.made {
             self.menu.time_of_day = made.plan.time();
         }
@@ -1002,8 +1011,10 @@ impl Game {
     /// Reads and saves the changes of the editor in `dir`, and applies those of the current map.
     pub fn use_map_folder(&mut self, dir: std::path::PathBuf) {
         self.editor.dir = Some(dir);
+        models::decks::clear();
         self.world = if self.world.made.is_some() { self.editor.load_made(self.workshop.slot) } else { World::generate(self.world.map_id) };
         self.editor.open_map(&mut self.world);
+        self.world.lay_decks();
         self.open_ground();
         self.nav.rebuild(&self.world);
         self.world_changed = true;
@@ -1026,6 +1037,8 @@ impl Game {
             self.vehicles.list.retain(|v| !v.kind.rolls());
             self.haul = Default::default();
             self.world.put_back();
+            // What is placed stands on the ground itself.
+            models::decks::clear();
             if self.open_ground() {
                 self.nav.rebuild(&self.world);
             }
@@ -1046,6 +1059,7 @@ impl Game {
         self.editor.close(&mut self.world);
         self.menu.editing = false;
         self.world.index_colliders();
+        self.world.lay_decks();
         self.nav.rebuild(&self.world);
         if self.camera.is_command() {
             self.toggle_command();
@@ -2962,6 +2976,7 @@ impl Game {
         let mode = self.menu.graphics.apply(renderer, self.world.map_id, rain);
         self.world.leaf_distance = self.menu.graphics.leaves;
         self.grow_plants(eye);
+        self.refresh_crafted(renderer);
         self.refresh_ground(renderer);
         if self.model_showcase.has_pending() && self.workshop.has_meshes() && self.model_showcase.flush_uploads(&mut self.workshop.meshes, renderer) {
             self.world_changed = true;

@@ -46,6 +46,7 @@ editor press START
 | `map_get_selection` | What "this" and "here" are: selection, last place of the mouse and center of the view |
 | `map_validate_patch` | Errors of a patch, without applying it |
 | `map_apply_patch` | Applies it as one step: `Ctrl+Z` undoes it whole |
+| `map_make_model` | Sculpts a model for this map and adds it to the palette at once. See "Models of the map" |
 | `map_undo_patch` | Undoes the last patch, only if the author did nothing after it |
 | `map_capture` | Picture from the top (north up) or at an angle, from the camera of the agent |
 | `map_show` | Flies the drone of the agent to a place, with a short text |
@@ -85,6 +86,18 @@ Each one is an entry with `type` `unit` and the name of the building in `unit`:
 - In the editor `Page Down` takes the upper floors away to look inside, and `Page Up` brings them back.
 - `sandbox/agent/hamlet.json` has eight of them, and `sandbox/buildings_tour.txt` captures it.
 
+## Models of the map
+Bridges and piers (`bridge_wood`, 14 m; `bridge_stone`, 18 m; `pier`, 12 m) go along their z: turn them with `yaw_deg` so that both ends lie on the land, which has to be about 1.5 m over the water. `scale` makes them longer. While the map is played, people, wheels and paths go over them (`models/decks.rs`) and nobody goes under. While it is edited there are no decks, so do not place units on them. Fences are pieces of 3 m for `line`; `gate_farm` takes 4 m.
+
+When no prefab fits, the agent makes one: `map_make_model` takes a `name` and a `sculpt` (the `looks`, `parts`, `fields` and `curves` of `studio_docs_cat sculpt`), sculpts it on the CPU and hands it to the game. It answers with the `prefab`, `made_<name>`, which goes in a patch like any other, also in `scatter` and `line`.
+- The author has it too, in `OBJECTS` → `MADE FOR THIS MAP`.
+- The same `name` again replaces it, also where it was placed: that is how to correct it after a `map_capture`.
+- `solid` is the box in meters that nobody walks through. If missing it is the whole model; `[0, 0, 0]` stops nobody.
+- 24 models for each map and 30,000 triangles for each model. What is repeated many times should have 3,000 or less.
+- They are saved with the map, in `maps/custom<N>/models/`: the `.glb`, the `.json` it was sculpted from and the list, `models.json`. Only the maps made in the editor have them.
+- A model that was placed is not removed until the map is opened again, because `Ctrl+Z` could bring it back.
+- In the console, `agent model FILE.glb NAME [X Y Z]` takes a file of `wiel_studio sculpt`. Code: `src/game/crafted.rs`. `sandbox/agent_models_tour.txt` captures it.
+
 ## The file
 An agent without MCP can write `agent_layer.json` while the map is open. The game looks at it twice a second, takes all of it or nothing, and leaves the answer in `agent_report.json`.
 
@@ -102,4 +115,4 @@ An agent without MCP can write `agent_layer.json` while the map is open. The gam
 - Shape in `src/game/mapfile/schema.rs`, rules in `validate.rs`.
 
 ## Without an agent
-`agent apply|check FILE|undo|map|assets|selection|allow on|off|show X Z ACROSS TEXT|follow on|off|link` in the console. `sandbox/agent_layer_tour.txt` captures it. `python sandbox/agent_link_check.py target/iter` drives a real game through `wiel_studio mcp`, in under a minute.
+`agent apply|check FILE|model FILE.glb NAME [X Y Z]|undo|map|assets|selection|allow on|off|show X Z ACROSS TEXT|follow on|off|link` in the console. `sandbox/agent_layer_tour.txt` captures it. `python sandbox/agent_link_check.py target/iter` drives a real game through `wiel_studio mcp`, in under a minute.

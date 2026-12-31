@@ -53,7 +53,7 @@ pub mod refinery;
 pub mod xenoprime;
 
 pub use blackstorm::MACHINE_CITY_Z;
-pub use edit::Kit;
+pub use edit::{base_of, Kit};
 
 #[derive(Clone, Debug)]
 pub struct StaticProp {
@@ -860,10 +860,16 @@ impl World {
                     | MeshId::GrassPatch
                     | MeshId::StreetTree
                     | MeshId::CapTree
+                    | MeshId::Oak
+                    | MeshId::Birch
+                    | MeshId::Willow
+                    | MeshId::Bush
+                    | MeshId::FlowerBush
+                    | MeshId::Reeds
             ) {
                 let p = prop.transform.position;
                 let r = match prop.mesh {
-                    MeshId::Fern | MeshId::GrassPatch => 2.2_f32,
+                    MeshId::Fern | MeshId::GrassPatch | MeshId::Bush | MeshId::FlowerBush | MeshId::Reeds => 2.2_f32,
                     _ => 3.0_f32,
                 };
                 self.foliage.push((Vec2::new(p.x, p.z), r * r));

@@ -1924,9 +1924,10 @@ impl ZombieManager {
         let urgent_buf = self.urgent_think;
         self.urgent_len = 0;
 
-        let mut any_piled = false;
         // Batched C17 AVX2 crowd separation + soft dispersion + pack count (1 call per tick).
-        if len > 0 {
+        // It knows nothing of heaps: while somebody is off the ground, each one looks at its neighbors.
+        let piles = (0..len).any(|i| self.fights(i) && self.off_ground(i));
+        if len > 0 && !piles {
             if self.crowd_active.len() < len {
                 self.crowd_active.resize(len, 0);
                 self.crowd_sep_x.resize(len, 0.0);
@@ -1936,11 +1937,7 @@ impl ZombieManager {
                 self.crowd_pack.resize(len, 0);
             }
             for idx in 0..len {
-                let fights = self.fights(idx);
-                self.crowd_active[idx] = u8::from(fights);
-                if fights && self.off_ground(idx) {
-                    any_piled = true;
-                }
+                self.crowd_active[idx] = u8::from(self.fights(idx));
             }
             let c_params = wiel_engine::physics::crowd::CrowdParams {
                 mode: self.crowd_mode,
@@ -1956,7 +1953,8 @@ impl ZombieManager {
                 crowd_z: &mut self.crowd_push_z[..len],
                 pack_near: &mut self.crowd_pack[..len],
             };
-            wiel_engine::physics::crowd::crowd_sep(
+            wiel_engine::physics::crowd::crowd_sep_parallel(
+                crate::game::workers(),
                 &c_params,
                 &self.pos_x[..len],
                 &self.pos_z[..len],
@@ -2210,7 +2208,7 @@ impl ZombieManager {
             let mut crowd_z = 0.0_f32;
             let mut heap = climb::Heap::default();
             let (off, heading) = (self.off_ground(i) || self.flesh[i].hold.press > 0.0, Vec2::new(self.yaw[i].sin(), self.yaw[i].cos()));
-            if !off && !any_piled {
+            if !off && !piles {
                 if lod == 0 || (lod == 1 && (i + self.frame_tick as usize) % 2 == 0) {
                     sep_x = self.crowd_sep_x[i];
                     sep_z = self.crowd_sep_z[i];

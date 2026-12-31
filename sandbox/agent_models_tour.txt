@@ -1,0 +1,25 @@
+# A model made for a map: placed, replaced while it is there, saved and opened again.
+# wiel_rts.exe --headless --script sandbox/agent_models_tour.txt --exit-after-script --maps sandbox/out/agent_maps
+fixeddt 0.016
+make new 3 small flat grass 1
+frames 10
+gfx photoreal
+cam pose 9 7 12 0 0 0
+agent model sandbox/agent/plank.glb plank
+agent apply sandbox/agent/planks.json
+frames 60
+screenshot sandbox/out/models_0_placed.png
+agent model sandbox/agent/plank.glb plank 0 0 0
+agent model missing.glb plank
+agent model sandbox/agent/plank.glb ../plank
+frames 30
+editor save
+map made 1
+map made 3
+editor on
+cam pose 9 7 12 0 0 0
+frames 60
+screenshot sandbox/out/models_1_opened_again.png
+gfx toaster
+frames 30
+screenshot sandbox/out/models_2_toaster.png

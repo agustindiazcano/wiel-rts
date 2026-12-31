@@ -157,7 +157,7 @@ pub fn put_model(m: &folder::Model, world: &mut World, sources: &mut Vec<Source>
 }
 
 /// Turns, sizes and moves a model as `pose` wrote it.
-fn posed(mut prop: StaticProp, [x, y, z, turn, scale]: [f32; 5]) -> Option<StaticProp> {
+pub fn posed(mut prop: StaticProp, [x, y, z, turn, scale]: [f32; 5]) -> Option<StaticProp> {
     prop.turn(turn);
     if !(scale > 0.0 && prop.resize(scale)) {
         return None;
