@@ -102,6 +102,4 @@ Blend water and land naturally. Use reeds, aquatic motion, and willow silhouette
 
 ## Asset production order
 
-1. Vertical slice with eight assets: short and tall grass, ripe wheat, oak A, pine A, coconut palm A, giant fern A, and low shrub A.
-2. Add tree variants, corn, kapok, tropical broadleaves, dry scrub, acacia, and reeds.
-3. Produce hedgerows, vines, bamboo, lianas, willows, mangroves, fallen logs, and burned trees or stumps.
+See the [vegetation production plan](05_VEGETATION_PRODUCTION_PLAN.md) for the generation order, existing assets to adapt, and integration checklist.

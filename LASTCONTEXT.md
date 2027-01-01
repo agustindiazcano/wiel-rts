@@ -7,6 +7,8 @@
 
 The four [vegetation planning documents](docs/vegetation/04_RESEARCH_PLAN_AND_TEST_MAPS.md) are available in English. Start with a native 720p TOASTER/LOW baseline on legacy integrated graphics and a separate HIGH/ULTRA visual reference. The review adds matched-coverage geometry trials, temporal LOD checks, shadow proxies, and memory/streaming measurements. Published frame and memory targets in the plan are hypotheses. Renderer and editor implementation remain pending.
 
+The [production plan](docs/vegetation/05_VEGETATION_PRODUCTION_PLAN.md) now lists the eight initial assets, the follow-up families for every biome, and which shipped plants to adapt. Short grass and mature wheat are the first production pair. Asset generation and integration remain pending.
+
 ## Repository sync (2027-01-01)
 
 Local `main` fast-forwarded 99 commits to `2361cdf`. Git reapplied its four modified source files without conflicts. `feat/redline` already contained the remote `main` tip. GitHub listed no open pull requests. The CI run for `2361cdf` passed all four game test shards, the model tests, and both kernel jobs.
