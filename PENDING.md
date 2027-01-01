@@ -3,6 +3,10 @@
 > **Rule**: Read this file at the start of each session and update it when completing or adding tasks. Engine matters go in the `PENDING.md` of `wiel-engine`.
 > **Master Execution Plan**: See [docs/EXECUTION_PLAN.md](docs/EXECUTION_PLAN.md) for the sequenced multi-sprint roadmap covering every priority below.
 
+## Repository sync (2027-01-01)
+
+- [x] Update the local `main` checkout to `2361cdf` and reapply the existing working changes. GitHub had no open pull requests.
+
 ## Performance on shared memory (2026-12-31)
 
 [Architecture, owners, experiments and acceptance criteria](docs/PERFORMANCE_ARCHITECTURE.md). See game PR #171 and engine PR #81. Both await review.
