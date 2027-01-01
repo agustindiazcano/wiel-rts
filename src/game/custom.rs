@@ -186,7 +186,7 @@ pub const SETTINGS: [Setting; 15] = [
     setting("DIFFICULTY", &["EASY", "NORMAL", "HARD"], 1),
     setting("BUILDING", &["OFF", "ON"], 0),
     setting("GLOBAL WATER", &["OFF", "ON"], 1),
-    setting("NEW WATER COLOR", &water::Palette::LABELS, 0),
+    setting("WATER COLOR", &water::Palette::LABELS, 0),
 ];
 
 const KIND_COUNT: usize = 130;

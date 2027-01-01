@@ -9,9 +9,9 @@ make lower -16 0 10 1.1
 make raise 15 0 18 1.35
 make lower 15 0 9 1.1
 make lower 0 22 8 0.5
-make set new_water_color glacial
+make set water_color glacial
 make water place -16 0 9 8
-make set new_water_color turbid
+make set water_color turbid
 make water place 15 0 6 7
 make water raise 15 0
 make water info

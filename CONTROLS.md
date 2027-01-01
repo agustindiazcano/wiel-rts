@@ -544,7 +544,7 @@ There are eight places. An empty one asks for size, terrain, ground and variant 
 | `SKY` | Weather in one click, time of day and how fast it goes by, sun, moon, light, clouds, fog, rain, snow, sand, ash, leaves, wind, lightning and season |
 | `RULES` | Survival or mission, difficulty, building, text at the start, waves with their own mix of enemies, bosses and goals |
 
-In `TERRAIN → WATER`, use `PLACE LOCAL WATER` to fill a basin at any elevation. The brush radius sets the footprint. Click the basin floor, then use `RAISE LOCAL WATER` or `LOWER LOCAL WATER` to adjust the surface in half-meter steps. Choose `NEW WATER COLOR` before placing a body, or apply it with `COLOR LOCAL WATER`. `GLOBAL WATER` controls the map-wide sea independently. In deep water on a custom map, hold `Space` to rise or `Ctrl` to dive.
+In `TERRAIN → WATER`, use `PLACE LOCAL WATER` to fill a basin at any elevation. The brush radius sets the footprint. Click the basin floor, then use `RAISE LOCAL WATER` or `LOWER LOCAL WATER` to adjust the surface in half-meter steps. Choose `WATER COLOR` before placing a body, or apply it with `COLOR LOCAL WATER`. `GLOBAL WATER` controls the map-wide sea independently. In deep water on a custom map, hold `Space` to rise or `Ctrl` to dive.
 
 Sliders are dragged. In the rows with arrows, the left half goes back and the right half goes on.
 
