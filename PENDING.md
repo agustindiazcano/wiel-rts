@@ -3,6 +3,13 @@
 > **Rule**: Read this file at the start of each session and update it when completing or adding tasks. Engine matters go in the `PENDING.md` of `wiel-engine`.
 > **Master Execution Plan**: See [docs/EXECUTION_PLAN.md](docs/EXECUTION_PLAN.md) for the sequenced multi-sprint roadmap covering every priority below.
 
+## Vegetation research
+
+- [x] Import and review the [architecture](docs/vegetation/01_VEGETATION_ARCHITECTURE_AND_OPTIMIZATION.md), [biome asset catalog](docs/vegetation/02_BIOME_ASSET_CATALOG.md), [multi-biome editor brush](docs/vegetation/03_MULTI_BIOME_BRUSH_EDITOR.md), and [experiment plan and six test maps](docs/vegetation/04_RESEARCH_PLAN_AND_TEST_MAPS.md).
+- [ ] Capture the native TOASTER/LOW baseline on legacy integrated graphics and HIGH/ULTRA on dedicated graphics using deterministic camera routes.
+- [ ] Prototype the wheat and grass slice and measure opaque strips against trimmed cards at matched coverage. Test tactical LOD transitions and shadow proxies.
+- [ ] Build the jungle visual reference and compare transmission, wind, impostors, and resident memory. Validate the brush storage and agent interface before implementing them.
+
 ## Repository sync (2027-01-01)
 
 - [x] Update the local `main` checkout to `2361cdf` and reapply the existing working changes. GitHub had no open pull requests.

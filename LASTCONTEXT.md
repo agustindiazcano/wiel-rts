@@ -3,6 +3,10 @@
 > **Last updated**: 2027-01-01
 > **Archived history**: Full log through 2026-12-31 (1,223 lines) archived in [docs/LASTCONTEXT_2026-12-31.md](docs/LASTCONTEXT_2026-12-31.md).
 
+## Vegetation research
+
+The four [vegetation planning documents](docs/vegetation/04_RESEARCH_PLAN_AND_TEST_MAPS.md) are available in English. Start with a native 720p TOASTER/LOW baseline on legacy integrated graphics and a separate HIGH/ULTRA visual reference. The review adds matched-coverage geometry trials, temporal LOD checks, shadow proxies, and memory/streaming measurements. Published frame and memory targets in the plan are hypotheses. Renderer and editor implementation remain pending.
+
 ## Repository sync (2027-01-01)
 
 Local `main` fast-forwarded 99 commits to `2361cdf`. Git reapplied its four modified source files without conflicts. `feat/redline` already contained the remote `main` tip. GitHub listed no open pull requests. The CI run for `2361cdf` passed all four game test shards, the model tests, and both kernel jobs.
