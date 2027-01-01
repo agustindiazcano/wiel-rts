@@ -215,7 +215,6 @@ pub struct Effects {
     muzzle_lights: Vec<MuzzleLight>,
     flames: Vec<FlameSprite>,
     foliage_blasts: [FoliageBlast; 4],
-    last_track_pos: Vec3,
     pub damage_vignette: f32,
     /// Seconds of sight that a flash took from the player.
     pub dazzle: f32,
@@ -269,7 +268,6 @@ impl Effects {
             muzzle_lights: Vec::with_capacity(Self::MAX_MUZZLE_LIGHTS),
             flames: Vec::with_capacity(Self::MAX_FLAME_SPRITES),
             foliage_blasts: [FoliageBlast::default(); 4],
-            last_track_pos: Vec3::splat(f32::MAX),
             damage_vignette: 0.0,
             dazzle: 0.0,
             damage_dir: Vec2::ZERO,
@@ -300,7 +298,6 @@ impl Effects {
         self.muzzle_lights.clear();
         self.flames.clear();
         self.foliage_blasts = [FoliageBlast::default(); 4];
-        self.last_track_pos = Vec3::splat(f32::MAX);
         self.damage_vignette = 0.0;
         self.dazzle = 0.0;
         self.damage_dir = Vec2::ZERO;
@@ -2222,11 +2219,11 @@ impl Effects {
     }
 
     /// Stamps dual left/right tire tread impressions onto soft natural ground or snow.
-    pub fn spawn_tire_track(&mut self, pos: Vec3, yaw: f32, half_width: f32, snow: bool) {
-        if pos.distance_squared(self.last_track_pos) < 0.46 * 0.46 {
+    pub fn spawn_tire_track(&mut self, pos: Vec3, yaw: f32, half_width: f32, snow: bool, last_track_pos: &mut Option<Vec3>) {
+        if last_track_pos.is_some_and(|last| pos.distance_squared(last) < 0.46 * 0.46) {
             return;
         }
-        self.last_track_pos = pos;
+        *last_track_pos = Some(pos);
         let right = Vec3::new(yaw.cos(), 0.0, -yaw.sin());
         let color = if snow { [0.54, 0.62, 0.74, 0.56] } else { [0.18, 0.15, 0.11, 0.54] };
         let w = half_width.clamp(0.45, 1.45);
@@ -3438,12 +3435,15 @@ mod tests {
         assert!(fx.foliage_blasts.iter().any(|b| b.max_age > 0.0 && b.strength > 1.0));
         fx.spawn_footprint(Vec3::new(1.0, 0.0, 1.0), 0.4, true, false);
         assert!(fx.decals.iter().any(|d| d.decal.kind == DecalKind::Footprint));
-        fx.spawn_tire_track(Vec3::new(2.0, 0.0, 2.0), 0.0, 0.8, true);
+        let mut first_vehicle_track = None;
+        fx.spawn_tire_track(Vec3::new(2.0, 0.0, 2.0), 0.0, 0.8, true, &mut first_vehicle_track);
         let tire_count = fx.decals.iter().filter(|d| d.decal.kind == DecalKind::TireTrack).count();
         assert_eq!(tire_count, 2);
         // Same position within spacing threshold does not spam duplicate tracks.
-        fx.spawn_tire_track(Vec3::new(2.1, 0.0, 2.0), 0.0, 0.8, true);
-        assert_eq!(fx.decals.iter().filter(|d| d.decal.kind == DecalKind::TireTrack).count(), 2);
+        let mut second_vehicle_track = None;
+        fx.spawn_tire_track(Vec3::new(8.0, 0.0, 8.0), 0.0, 0.8, true, &mut second_vehicle_track);
+        fx.spawn_tire_track(Vec3::new(2.1, 0.0, 2.0), 0.0, 0.8, true, &mut first_vehicle_track);
+        assert_eq!(fx.decals.iter().filter(|d| d.decal.kind == DecalKind::TireTrack).count(), 4);
         for _ in 0..40 {
             fx.update(0.02);
         }
