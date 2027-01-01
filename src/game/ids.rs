@@ -75,6 +75,8 @@ pub enum MapId {
     Custom = 34,
     /// Texture gallery displaying Nano Banana Pro textures, image-based procedural textures, editor grounds, and engine materials.
     TextureLab = 35,
+    /// An explorable prehistoric reef with a playable armored fish.
+    Devonian = 36,
 }
 
 impl MapId {
@@ -105,7 +107,8 @@ impl MapId {
             Self::Terraformation => Self::HiveWorld,
             Self::HiveWorld => Self::Chimera,
             Self::Chimera => Self::Amoeba,
-            Self::Amoeba => Self::ProvingGround,
+            Self::Amoeba => Self::Devonian,
+            Self::Devonian => Self::ProvingGround,
             Self::ProvingGround => Self::Leo,
             Self::Leo => Self::EffectsLab,
             Self::EffectsLab => Self::GraphicsLab,
@@ -182,6 +185,7 @@ impl MapId {
             Self::HiveWorld => "HIVE WORLD",
             Self::Chimera => "CHIMERA OUTBREAK",
             Self::Amoeba => "CHIMERA EVOLUTION",
+            Self::Devonian => "DEVONIAN REEF",
             Self::Leo => "LEO RIDGE",
             Self::ProvingGround => "PROVING GROUND",
             Self::EffectsLab => "EFFECTS LAB",
@@ -988,6 +992,18 @@ pub enum MeshId {
     TrashCan,
     SteelDumpster,
     TirePile,
+    TerrainDevonian,
+    DevonianSurface,
+    DevonianArmor,
+    DevonianJaw,
+    DevonianTrunk,
+    DevonianTail,
+    DevonianFin,
+    DevonianAmmonoid,
+    DevonianTrilobite,
+    DevonianCrinoid,
+    DevonianCoral,
+    DevonianSponge,
     COUNT,
 }
 

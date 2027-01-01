@@ -41,6 +41,7 @@ pub mod traffic;
 pub mod console;
 pub mod cover;
 pub mod content;
+mod devonian;
 pub mod drones;
 pub mod editor;
 pub mod entry;
@@ -454,6 +455,7 @@ pub struct Game {
     pub texture_lab: texture_lab::TextureLab,
     pub effects_lab: effects_lab::EffectsLab,
     pub amoeba: amoeba::AmoebaGame,
+    devonian: devonian::Reef,
 }
 
 /// Pixels the mouse may travel and still count as a click (vs. a drag).
@@ -643,6 +645,7 @@ impl Game {
             texture_lab: texture_lab::TextureLab::default(),
             effects_lab: effects_lab::EffectsLab::default(),
             amoeba: amoeba::AmoebaGame::default(),
+            devonian: devonian::Reef::new(),
         }
     }
 
@@ -699,6 +702,7 @@ impl Game {
             MapId::EffectsLab => crate::game::models::GroundProfile::Effects,
             MapId::SnowTown => crate::game::models::GroundProfile::SnowTown,
             MapId::Amoeba => crate::game::models::GroundProfile::Amoeba,
+            MapId::Devonian => crate::game::models::GroundProfile::Devonian,
             MapId::XenomorphPrime => crate::game::models::GroundProfile::XenoPrime,
             MapId::Custom => crate::game::models::GroundProfile::Custom,
             _ => crate::game::models::GroundProfile::Rolling,
@@ -1031,7 +1035,7 @@ impl Game {
     /// Stops the battle and opens the map editor. Returns `false` during a cinematic and in BIG
     /// CITY, whose objects come and go and have no fixed number to save their changes under.
     pub fn enter_editor(&mut self) -> bool {
-        if self.cinematic_active() || self.world.city.is_some() || self.world.open.is_some() {
+        if self.cinematic_active() || self.world.city.is_some() || self.world.open.is_some() || self.world.map_id == MapId::Devonian {
             return false;
         }
         if !self.editor.active {
@@ -1436,6 +1440,14 @@ impl Game {
             self.player.yaw = std::f32::consts::PI;
             self.allies.reset();
         }
+        if self.world.map_id == MapId::Devonian {
+            self.zombies.hold = true;
+            self.allies.reset();
+            self.devonian = devonian::Reef::new();
+            let at = self.devonian.position;
+            self.player.position = Vec2::new(at.x, at.z);
+            self.devonian.follow(&mut self.camera);
+        }
         if self.world.map_id == MapId::Amoeba {
             self.zombies.hold = true;
             self.allies.reset();
@@ -1471,10 +1483,10 @@ impl Game {
         self.camera.set_fps_eye(self.player.eye_world_pos());
     }
 
-    /// True when actively playing in First-Person mode with no overlay menu open.
+    /// First-person and organism controls capture the mouse while their menus are closed.
     pub fn wants_cursor_lock(&self) -> bool {
         let looks = if self.amoeba.active { self.amoeba.wants_cursor_lock() && !self.editor.active } else { self.camera.is_fps() };
-        looks && !self.menu.open && !self.shop.open && !self.bag.open && !self.choosing_floor()
+        (looks || self.world.map_id == MapId::Devonian) && !self.menu.open && !self.shop.open && !self.bag.open && !self.choosing_floor()
     }
 
     fn kill_reward(kind: ZombieKind) -> (u32, u32) {
@@ -1658,6 +1670,24 @@ impl Game {
     }
 
     fn step(&mut self, raw_dt: f32, screen_w: f32, screen_h: f32) {
+        if self.world.map_id == MapId::Devonian && !self.menu.open {
+            self.screen_w = screen_w.max(1.0);
+            self.screen_h = screen_h.max(1.0);
+            self.camera.far = self.far;
+            if self.input.is_key_just_pressed(KeyCode::Escape) {
+                self.menu.toggle();
+                self.list_made();
+            } else {
+                let dt = raw_dt.clamp(0.0, 0.05);
+                self.elapsed += dt;
+                self.devonian.update(dt, &self.input, &mut self.camera);
+                let at = self.devonian.position;
+                self.player.position = Vec2::new(at.x, at.z);
+                self.camera.update(dt);
+            }
+            self.input.end_frame();
+            return;
+        }
         if self.amoeba.active && !self.menu.open && !self.editor.active {
             let dt = raw_dt.clamp(0.0, 0.05);
             self.elapsed += dt;
@@ -1787,7 +1817,7 @@ impl Game {
                     if self.end_trial() || self.enter_editor() {
                         self.menu.open = false;
                     } else {
-                        self.menu.warning = if self.world.city.is_some() { "THE EDITOR DOES NOT WORK IN BIG CITY: ITS BLOCKS LOAD AS YOU MOVE" } else if self.world.open.is_some() { "HERE YOU BUILD DURING THE BATTLE: PRESS K" } else { "SKIP THE CINEMATIC BEFORE EDITING" };
+                        self.menu.warning = if self.world.city.is_some() { "THE EDITOR DOES NOT WORK IN BIG CITY: ITS BLOCKS LOAD AS YOU MOVE" } else if self.world.open.is_some() { "HERE YOU BUILD DURING THE BATTLE: PRESS K" } else if self.world.map_id == MapId::Devonian { "DEVONIAN REEF IS BUILT IN CODE" } else { "SKIP THE CINEMATIC BEFORE EDITING" };
                     }
                 }
                 MenuAction::LaunchStudio => match studio_launch::spawn(&self.model_showcase.studio_dir) {
@@ -2979,7 +3009,7 @@ impl Game {
             self.lab.dress(&self.limp.frames);
         }
         // Shadows and light follow what the opening shows, far from the player.
-        let target = if let Some((_, look)) = self.camera.cinematic.filter(|_| self.amoeba.active || self.leo.optic() || self.arrival.active || self.xeno_drop.active || self.assault.active || self.dday.active || self.touchdown.active || self.chimera.landing.active || self.vault.active() || self.gear.camera.is_some()) {
+        let target = if let Some((_, look)) = self.camera.cinematic.filter(|_| self.world.map_id == MapId::Devonian || self.amoeba.active || self.leo.optic() || self.arrival.active || self.xeno_drop.active || self.assault.active || self.dday.active || self.touchdown.active || self.chimera.landing.active || self.vault.active() || self.gear.camera.is_some()) {
             look
         } else if self.camera.is_command() { self.camera.target } else { self.player.world_pos() + Vec3::new(0.0, 0.9, 0.0) };
         let eye = self.camera.eye_position();
@@ -3036,6 +3066,10 @@ impl Game {
         }
         let view = if self.cinematic_active() || self.editor.active { self.assault.view() } else { self.gear.on.view() };
         let mut look = lighting::look(self.menu.time_of_day, self.world.map_id, self.storm.storm, self.storm.flash.max(self.xeno_drop.flash), self.arrival.space().or(self.xeno_drop.space()).or(self.voyage.space(eye)).or(self.vault_space()).or(self.amoeba.space()), view, self.lab.sea());
+        if self.world.map_id == MapId::Devonian {
+            look.waves = 0.18;
+            look.lighting.fog_end -= ((-eye.y - 6.0) * 0.86).clamp(0.0, 15.0);
+        }
         self.tint_voyage(eye, &mut look);
         if view == wiel_engine::lighting::View::Eye {
             if let Some(flash) = self.vault_storm() {
@@ -3048,7 +3082,7 @@ impl Game {
             look = wiel_engine::lighting::SceneLook { view, ..made.plan.look(self.made_hour(), self.storm.flash, !crate::game::models::custom::wet(), self.elapsed) };
         }
         look.lighting.flashlight = self.flashlight(look.lighting.flashlight);
-        if self.amoeba.active {
+        if self.amoeba.active || self.world.map_id == MapId::Devonian {
             look.lighting.flashlight = 0.0;
         }
         if self.world.valley.is_some() && models::amoeba::in_nest(eye) {
@@ -3143,8 +3177,11 @@ impl Game {
         self.render_npcs(renderer);
         self.render_chimera(renderer);
         self.amoeba.render(renderer, &self.camera);
+        if self.world.map_id == MapId::Devonian {
+            self.devonian.render(renderer);
+        }
         self.render_lights(renderer, lit);
-        if !self.amoeba.active && !self.leo.optic() && !self.player.torn && !self.suit.on && !self.vault.active() && self.player_climb.is_none() && !self.world.veiled(self.player.world_pos()) && !self.assault.active && !self.dday.active && self.cinematic.marines_visible() && self.xeno_drop.marines_visible() && self.arrival.marines_visible() && self.touchdown.marines_visible() && self.chimera.landing.marines_visible() && !self.insertion.player_hidden() && !self.siege.player_hidden() && !self.sits_inside() && self.vehicles.driving.map_or(true, |v| self.vehicles.list[v].kind.shows_driver() && !self.camera.is_fps()) {
+        if self.world.map_id != MapId::Devonian && !self.amoeba.active && !self.leo.optic() && !self.player.torn && !self.suit.on && !self.vault.active() && self.player_climb.is_none() && !self.world.veiled(self.player.world_pos()) && !self.assault.active && !self.dday.active && self.cinematic.marines_visible() && self.xeno_drop.marines_visible() && self.arrival.marines_visible() && self.touchdown.marines_visible() && self.chimera.landing.marines_visible() && !self.insertion.player_hidden() && !self.siege.player_hidden() && !self.sits_inside() && self.vehicles.driving.map_or(true, |v| self.vehicles.list[v].kind.shows_driver() && !self.camera.is_fps()) {
             renderer.push_capsule_shadow(self.player.world_pos() + Vec3::Y * 0.72, 0.44);
             let animated_civilian = !self.camera.is_fps() && self.player.alive
                 && self.player.stance == player::Stance::Standing && self.player.sights < 0.1
@@ -3181,6 +3218,8 @@ impl Game {
                 self.editor.render_hud(renderer, &self.camera, self.input.mouse_pos, self.screen_size());
                 self.editor.render_note(renderer);
             }
+        } else if self.world.map_id == MapId::Devonian && !self.menu.open && !self.hide_hud {
+            self.devonian.hud(renderer);
         } else if self.amoeba.active && !self.menu.open && !self.hide_hud {
             amoeba_hud::render(&self.amoeba, renderer, &self.camera, self.input.mouse_pos, self.screen_w, self.screen_h);
         } else if self.map_id() == MapId::Leo && !self.menu.open && !self.hide_hud && (self.leo.active || (self.player.scoped() && self.camera.is_fps() && self.player.alive && !self.shop.open && !self.bag.open)) {

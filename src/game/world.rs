@@ -30,6 +30,7 @@ mod jungle;
 pub mod effects_lab;
 pub mod snowtown;
 pub mod amoeba;
+pub mod devonian;
 pub mod graphics_lab;
 pub mod anim_lab;
 pub mod model_lab;
@@ -289,6 +290,7 @@ impl World {
             MapId::EffectsLab => effects_lab::generate(),
             MapId::SnowTown => snowtown::generate(),
             MapId::Amoeba => amoeba::generate(),
+            MapId::Devonian => devonian::generate(),
             MapId::AnimLab => anim_lab::generate(),
             MapId::ModelLab => model_lab::generate(),
             MapId::ModelShowcase => model_showcase::generate(),
@@ -1485,6 +1487,7 @@ impl World {
             MapId::EffectsLab => MeshId::TerrainEffects,
             MapId::SnowTown => MeshId::TerrainSnowTown,
             MapId::Amoeba => MeshId::TerrainAmoeba,
+            MapId::Devonian => MeshId::TerrainDevonian,
             MapId::PhysicsLab | MapId::AnimLab | MapId::ModelShowcase | MapId::TextureLab => MeshId::TerrainLab,
             MapId::ModelLab => MeshId::LabFloor,
             MapId::WaterLab => MeshId::TerrainWaterLab,

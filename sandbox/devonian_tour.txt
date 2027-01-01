@@ -1,0 +1,48 @@
+# DEVONIAN REEF: verify swim input, survey progress, rendering and map transitions.
+map devonian
+gfx high
+fixeddt 0.033333
+frames 5
+devonian info
+screenshot sandbox/out/devonian_spawn.png
+key w on
+key shift on
+frames 40
+key w off
+key shift off
+devonian info
+key space on
+frames 35
+key space off
+devonian info
+key ctrl on
+frames 38
+key ctrl off
+devonian info
+devonian site 0
+cam pose -19 -2.3 -8 -13 -4.8 3
+frames 4
+screenshot sandbox/out/devonian_coral.png
+devonian site 1
+cam pose 14 -2.4 11 20 -4.1 22
+frames 4
+screenshot sandbox/out/devonian_garden.png
+devonian site 2
+cam pose -4 -10 42 3 -12.9 51
+frames 4
+screenshot sandbox/out/devonian_channel.png
+devonian info
+gfx toaster
+frames 4
+screenshot sandbox/out/devonian_toaster.png
+gfx high
+devonian site 0
+cam pose -17.5 -1.6 2.7 -13.8 -2.5 -1.4
+frames 4
+screenshot sandbox/out/devonian_dunkleosteus.png
+map earth
+frames 3
+stats
+map devonian
+frames 3
+devonian info

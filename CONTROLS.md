@@ -11,6 +11,19 @@ in either graphics mode. AUTO periodically compares frame times with and without
 ## Audio
 In the menu, press `M` to toggle the music. In `SETTINGS`, select `SOUND` and use the left and right arrows to change master volume, or press `Enter` to mute or restore all sound.
 
+## Devonian Reef
+
+Choose **DEVONIAN REEF** under **PLAY**, or start the game with `devonian`. Swim to the Coral Shelf, Crinoid Garden and Ammonoid Channel to complete the reef survey.
+
+| Action | Control |
+|---|---|
+| Turn the camera | Mouse |
+| Swim relative to the camera | `W` `A` `S` `D` |
+| Rise / dive | `Space` / `Left Ctrl` |
+| Burst swim | Hold `Left Shift` |
+| Snap the jaw | Left click |
+| Pause and release the mouse | `Esc` |
+
 ## On foot
 | Action | Control |
 |---|---|

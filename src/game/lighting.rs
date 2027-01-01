@@ -38,7 +38,7 @@ pub fn look(time_of_day: TimeOfDay, map: MapId, storm: f32, flash: f32, space: O
     SceneLook {
         lighting,
         sky: Sky { time_of_day, alien: matches!(map, MapId::AlienHive | MapId::XenomorphPrime | MapId::Terraformation | MapId::HiveWorld | MapId::Chimera | MapId::Vault), scorched: storm, space },
-        clear_water: matches!(map, MapId::Carrier | MapId::Fortress | MapId::Normandy | MapId::WaterLab | MapId::GraphicsLab | MapId::Amoeba),
+        clear_water: matches!(map, MapId::Carrier | MapId::Fortress | MapId::Normandy | MapId::WaterLab | MapId::GraphicsLab | MapId::Amoeba | MapId::Devonian),
         waves: 0.0,
         sea,
         view,
@@ -66,6 +66,17 @@ fn lighting_preset(time_of_day: TimeOfDay, map_id: MapId) -> Lighting {
         return Lighting { fog_start: 140.0, fog_end: 620.0, ..l };
     }
     match map_id {
+        MapId::Devonian => Lighting {
+            sun_dir: Vec3::new(-0.34, 0.88, 0.32).normalize(),
+            sun_color: [1.12, 1.08, 1.19],
+            ambient: 0.44,
+            sky_color: [0.33, 0.57, 0.74],
+            ground_color: [0.17, 0.27, 0.32],
+            fog_color: [0.029, 0.105, 0.147],
+            fog_start: 7.0,
+            fog_end: 55.0,
+            flashlight: 0.0,
+        },
         // The maps made in the editor have their own light, see `custom::Plan::look`.
         MapId::EarthOutpost | MapId::PhysicsLab | MapId::ProvingGround | MapId::Custom => match time_of_day {
             TimeOfDay::Day => Lighting {
