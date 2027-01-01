@@ -182,6 +182,7 @@ commands (one per line, '#' comments):
   map made N                        opens map N of those made in the editor
   make new N SIZE TERRAIN GROUND [SEED]      creates it and opens the editor (small|medium|large|huge)
   make raise|lower|smooth|level|rough|lake|river|dry X Z [RADIUS SECONDS X2 Z2]   |  make sea X Z  |  make water up|down
+  make water info|at X Y Z|place X Z Y RADIUS|raise X Z|lower X Z|color X Z|remove X Z
   agent apply|check FILE|undo|map|assets|selection|allow on|off|link   layer of the agent on the map that is edited
   make paint GROUND [X Z ...]  |  make set NAME VALUE  |  make unit NAME X Z [YAW]  |  make info
   make player default|player|enemy   assigns the selected human units
@@ -1812,11 +1813,44 @@ fn make_command(parts: &[&str], game: &mut Game) {
         println!("[console] {} ground_ms={:.1} entries={}", crate::game::workshop::describe(made), game.workshop.cost, game.world.spawn_points.len());
         return;
     }
+    if word(0) == "water" && word(1) == "info" {
+        println!("[console] global_water={} local_water={:?}", made.plan.global_water(), made.plan.water);
+        return;
+    }
+    if word(0) == "water" && word(1) == "at" {
+        if let (Some(x), Some(y), Some(z)) = (num(2), num(3), num(4)) {
+            let depth = made.plan.submersion(Vec3::new(x, y, z)).map_or(0.0, |(_, depth)| depth);
+            println!("[console] water at ({x:.2}, {y:.2}, {z:.2}) depth={depth:.2}");
+        }
+        return;
+    }
     if !game.editor.active {
         println!("[console] the editor is closed (editor on)");
         return;
     }
     let (editor, world) = (&mut game.editor, &mut game.world);
+    if word(0) == "water" {
+        let tool = match word(1) {
+            "place" => Some(Tool::LocalWater),
+            "raise" => Some(Tool::LocalWaterUp),
+            "lower" => Some(Tool::LocalWaterDown),
+            "color" => Some(Tool::LocalWaterColor),
+            "remove" => Some(Tool::RemoveLocalWater),
+            "up" | "down" => None,
+            _ => {
+                println!("[console] usage: make water info|place X Z Y RADIUS|raise X Z|lower X Z|color X Z|remove X Z|up|down");
+                return;
+            }
+        };
+        if let Some(tool) = tool {
+            let dimensions = num(4).zip(num(5));
+            let changed = num(2).zip(num(3)).is_some_and(|(x, z)| {
+                (tool != Tool::LocalWater || dimensions.is_some()) && editor.edit_water(world, tool, Vec2::new(x, z), dimensions)
+            });
+            println!("[console] water changed={changed}");
+            return;
+        }
+    }
     let tool = match word(0) {
         "raise" => Some(Tool::Raise),
         "lower" => Some(Tool::Lower),

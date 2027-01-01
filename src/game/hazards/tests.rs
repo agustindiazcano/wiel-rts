@@ -87,7 +87,7 @@ fn every_stain_leaves_its_own_mark() {
     let mut stand = |s: Stuff| {
         let k = Stuff::ALL.iter().position(|&o| o == s).unwrap();
         let mut body = Status::default();
-        let sick = (0..60).map(|_| h.touch(world.map_id, Vec3::new(-20.0 + 7.0 * k as f32, 0.0, 34.0), &mut body, DT)).any(|s| s);
+        let sick = (0..60).map(|_| h.touch(world.map_id, Vec3::new(-20.0 + 7.0 * k as f32, 0.0, 34.0), &mut body, DT, None)).any(|s| s);
         (body, sick)
     };
     assert!(stand(Stuff::Fuel).0.fuel > 0.5);
@@ -98,7 +98,7 @@ fn every_stain_leaves_its_own_mark() {
     assert!(stand(Stuff::Radiation).0.rads > 0.1);
     assert!(stand(Stuff::Biomass).1);
     let mut far = Status::default();
-    h.touch(world.map_id, Vec3::new(0.0, 0.0, 50.0), &mut far, 1.0);
+    h.touch(world.map_id, Vec3::new(0.0, 0.0, 50.0), &mut far, 1.0, None);
     assert!(far.is_clear());
 }
 
@@ -157,12 +157,12 @@ fn deep_water_hurts_but_a_basement_restores_air() {
     let feet = Vec3::new(0.0, -3.0, -120.0);
     let mut damage = 0.0;
     for _ in 0..200 {
-        hazards.touch(MapId::Normandy, feet, &mut status, 0.1);
+        hazards.touch(MapId::Normandy, feet, &mut status, 0.1, None);
         damage += status.tick(0.1, Nature::Human);
     }
     assert!(damage > 0.0 && status.breath() == 0.0);
     for _ in 0..20 {
-        hazards.touch(MapId::Town, feet, &mut status, 0.1);
+        hazards.touch(MapId::Town, feet, &mut status, 0.1, None);
         status.tick(0.1, Nature::Human);
     }
     assert!((status.breath() - 0.5).abs() < 0.001);

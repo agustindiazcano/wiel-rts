@@ -226,7 +226,7 @@ impl Editor {
                 taken.extend(world.props.iter().zip(going).filter(|(p, going)| !p.is_removed() && !going).map(|(p, _)| (p.xz(), p.collider.map_or(0.6, |c| (c.max - c.min).x.max((c.max - c.min).z) * 0.5))));
                 taken.extend(world.made.iter().flat_map(|m| &m.plan.marks).map(|m| (m.pos, m.kind.reach())));
             }
-            let site = Site { land: world.made.as_ref().map(|m| &m.land), half: world.arena_half_size, taken };
+            let site = Site { made: world.made.as_deref(), half: world.arena_half_size, taken };
             brush::split(upsert, &site, &mut wrong)
         };
         let limits = Self::limits(world);
@@ -375,7 +375,7 @@ impl Editor {
                 Type::Unit => {
                     self.last_id += 1;
                     let Some(mark) = build_mark(e, self.last_id) else { continue };
-                    if world.made.is_some() && !crate::game::models::custom::standable(mark.pos) && !matches!(mark.kind.name, "boat" | "whirlpool" | "squid") {
+                    if world.made.is_some() && !world.walkable(mark.pos) && !matches!(mark.kind.name, "boat" | "whirlpool" | "squid") {
                         report.warnings.push(format!("{}: it stands in deep water or on a cliff; the game will put it on the closest ground", e.id));
                     }
                     if let Some(p) = mark.plot() {

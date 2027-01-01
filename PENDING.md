@@ -8,6 +8,16 @@
 - [x] Add an explorable underwater map with animated Dunkleosteus swimming, three survey sites, schools of fish, ammonoids, trilobites and crinoids.
 - [ ] Hand-play a complete survey to tune swimming, visibility and the chase camera.
 
+## Water rendering
+
+- [x] Implement the six per-body optical palettes and keep the default legacy ocean appearance.
+- [x] Add current-frame refraction with an opaque HDR snapshot, full-resolution depth guard and a single camera-path attenuation. High and Ultra enable it for opt-in palettes.
+- [x] Merge the renderer in Wiel Engine PR #82 after CI passed. Both local main branches were updated.
+- [ ] Update the published engine pin after the renderer API is released. The local preview uses the Cargo patch with the `local-water-optics` feature.
+- [ ] Measure the refraction cost on a fixed route and resolution. Extend underwater rendering with surface-exit integration and sky tint.
+- [ ] Implement wakes, splashes and wetness as a separate stage. See [the water rendering plan](docs/WATER_RENDERING.md).
+- [ ] Texture/VFX SOTA plan ([TEXTURE_DESIGN.md](docs/TEXTURE_DESIGN.md) P0–P12 with Tier tags; specs [03](docs/03_TEXTURE_DESIGN_PATCH_SECTIONS.md), [04](docs/04_VFX_PARTICLES_WEATHER_WETNESS_SOTA.md)): declare Tier (T1/T2/T3) per item at start per 03(e); register items here before implementing.
+
 ## Vegetation research
 
 - [x] Import and review the [architecture](docs/vegetation/01_VEGETATION_ARCHITECTURE_AND_OPTIMIZATION.md), [biome asset catalog](docs/vegetation/02_BIOME_ASSET_CATALOG.md), [multi-biome editor brush](docs/vegetation/03_MULTI_BIOME_BRUSH_EDITOR.md), and [experiment plan and six test maps](docs/vegetation/04_RESEARCH_PLAN_AND_TEST_MAPS.md).
@@ -16,6 +26,7 @@
 - [ ] Produce the eight Wave 1 assets, starting with short grass and mature wheat, and review them in the designated vegetation test maps.
 - [ ] Prototype the wheat and grass slice and measure opaque strips against trimmed cards at matched coverage. Test tactical LOD transitions and shadow proxies.
 - [ ] Build the jungle visual reference and compare transmission, wind, impostors, and resident memory. Validate the brush storage and agent interface before implementing them.
+- [ ] Triage the four Spanish vegetation drafts in `docs/vegetation/` (`01_PR_Y_ARQUITECTURA...`, `02_CATALOGO...`, `03_EDITOR...`, `04_PLAN...`) against the reviewed English baseline (01–05); resolve the proposed filename clash before adopting anything.
 
 ## Repository sync (2027-01-01)
 
@@ -564,7 +575,8 @@
 - [ ] 🟡 **Sculpting in jumps**: the engine only replaces the whole list of meshes, so the ground on screen follows the brush a few times per second (0.2 to 0.5 s per change on a loaded UHD 620). The engine needs to update the vertices of one mesh.
 - [ ] 🟡 **Measure the maps of the editor** in `--release` with the machine idle (`sandbox/bench_made_map.txt`): the only figures were taken while other programs were compiling.
 - [ ] 🟢 **Crash of the Intel driver when closing**: on a UHD 620, some runs end with a segmentation fault inside `ig9icd64.dll` (OpenGL) during `ExitProcess`, after the game has finished. It also happens on EARTH. Asking the engine not to load OpenGL when Vulkan works may avoid it.
-- [ ] 🟢 **Water of the editor's maps** is always at height 0: `WATER UP` and `WATER DOWN` move the ground. Mountain lakes are not possible, and rivers have no current.
+- [x] **Local water in the map editor** — Place and recolor independent elevated surfaces, save and undo their edits, and swim or dive with local visibility and breath. The map-wide sea is optional.
+- [ ] **Water renderer** — Add per-body optical flags and palettes, current-frame depth-guarded refraction, localized caustics, interactive wakes, and shoreline wetness in the engine. See [the rendering design](docs/WATER_RENDERING.md).
 - [ ] 🟢 **Wind does not move grass or trees**, and the sky of the engine has no cloud cover setting: clouds are objects. Both need the engine.
 - [ ] ⚪ **Lights and enemies on the maps that already existed**: their editor still only has objects.
 - [ ] 🟢 **Flyable fighters**: today they fly by themselves; `J` only sends them to fly or to land.

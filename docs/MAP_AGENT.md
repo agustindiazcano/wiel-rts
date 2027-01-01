@@ -2,6 +2,8 @@
 
 The author keeps the game open in the editor and talks to an agent. What the agent places, digs, paints or lights up shows at once, without building nor opening the map again.
 
+For an elevated lake on a custom map, sculpt its banks and use `make water place X Z Y RADIUS` in the editor. The surface uses absolute elevation `Y`, and the radius is in meters. `make set global_water off` disables the sea at zero meters. `make set water_color glacial` selects the color for the next body. Use `make water info` to list the bodies and `make water at X Y Z` to check the depth at a point. Save with `editor save`.
+
 ## How to connect
 1. Build both programs: `cargo build --profile iter` and `cargo build --profile iter -p wiel_studio`.
 2. Open the game and a map in the editor (`Esc` → `MY MAPS`). The link opens with the editor; `--no-link` keeps it closed.

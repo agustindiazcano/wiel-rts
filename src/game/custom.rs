@@ -19,6 +19,7 @@
 pub mod dials;
 pub mod folder;
 pub mod rules;
+pub mod water;
 
 use std::fmt::Write;
 
@@ -154,6 +155,8 @@ pub enum Set {
     Mode,
     Difficulty,
     Building,
+    GlobalWater,
+    WaterColor,
 }
 
 pub struct Setting {
@@ -168,7 +171,7 @@ const fn setting(label: &'static str, values: &'static [&'static str], start: u8
 }
 
 /// In the order of `Set`.
-pub const SETTINGS: [Setting; 13] = [
+pub const SETTINGS: [Setting; 15] = [
     setting("SKY", Sky::LABELS, 0),
     setting("FOG COLOR", &TINT_NAMES, 0),
     setting("SUN HEIGHT", &["BY THE HOUR", "LOW", "MEDIUM", "HIGH", "OVERHEAD"], 0),
@@ -182,6 +185,8 @@ pub const SETTINGS: [Setting; 13] = [
     setting("MODE", &["SURVIVAL", "MISSION"], 0),
     setting("DIFFICULTY", &["EASY", "NORMAL", "HARD"], 1),
     setting("BUILDING", &["OFF", "ON"], 0),
+    setting("GLOBAL WATER", &["OFF", "ON"], 1),
+    setting("WATER COLOR", &water::Palette::LABELS, 0),
 ];
 
 const KIND_COUNT: usize = 130;
@@ -583,6 +588,7 @@ pub struct Plan {
     /// What the player reads when the battle begins.
     pub brief: String,
     pub marks: Vec<Mark>,
+    pub water: Vec<water::Body>,
 }
 
 impl Default for Plan {
@@ -594,6 +600,7 @@ impl Default for Plan {
             name: String::new(),
             brief: String::new(),
             marks: Vec::new(),
+            water: Vec::new(),
         }
     }
 }

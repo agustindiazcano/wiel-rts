@@ -319,7 +319,7 @@ impl Hazards {
         let rain = rainfall(world);
         for p in &mut self.pools {
             if p.stuff != Stuff::Fire || p.fueled { continue; }
-            if submerged(world.map_id, p.at) || (rain > 0.0 && p.radius <= 1.5 && p.age * rain >= p.radius
+            if submerged(world, p.at) || (rain > 0.0 && p.radius <= 1.5 && p.age * rain >= p.radius
                 && world.trace(p.at + Vec3::Y * 0.2, Vec3::Y, 50.0).is_none()) {
                 p.left = 0.0;
                 self.events.push(Event::Steam(p.at));
@@ -438,12 +438,12 @@ impl Hazards {
 
     /// Leaves its mark on a body with the feet at `feet`. Returns whether it stands on something
     /// that spreads the infection.
-    pub fn touch(&mut self, map: super::ids::MapId, feet: Vec3, status: &mut Status, dt: f32) -> bool {
+    pub fn touch(&mut self, map: super::ids::MapId, feet: Vec3, status: &mut Status, dt: f32, plan: Option<&super::custom::Plan>) -> bool {
         use super::{ids::MapId, models};
         // Only actual water surfaces count. Underground rooms also have negative Y.
         let depth = match map {
             MapId::SnowTown if models::relief::is_hole(feet.x, feet.z) => -feet.y,
-            MapId::Custom if models::custom::wet() => -feet.y,
+            MapId::Custom => plan.and_then(|p| p.submersion(feet)).map_or(0.0, |(_, depth)| depth),
             MapId::BigCity | MapId::EmptyCity => models::bigcity::WATER_Y - feet.y,
             MapId::Carrier | MapId::Fortress => -feet.y,
             MapId::Normandy if feet.z < models::normandy::waterline(feet.x) => -feet.y,
@@ -579,8 +579,15 @@ fn rainfall(world: &World) -> f32 {
         |m| m.plan.dial(super::custom::dials::Dial::Rain))
 }
 
-fn submerged(map: super::ids::MapId, at: Vec3) -> bool {
+fn submerged(world: &World, at: Vec3) -> bool {
+    in_water(world.map_id, world.made.as_ref().map(|m| &m.plan), at)
+}
+
+fn in_water(map: super::ids::MapId, plan: Option<&super::custom::Plan>, at: Vec3) -> bool {
     use super::ids::MapId::*;
+    if map == Custom {
+        return plan.is_some_and(|p| p.submersion(at).is_some());
+    }
     at.y <= 0.05 && match map {
         Carrier | Fortress | Normandy => terrain_height(at.x, at.z) <= 0.0,
         BigCity | EmptyCity => terrain_height(at.x, at.z) < -0.01,
@@ -599,13 +606,14 @@ impl Game {
         self.hazards.update(dt, &mut self.world);
         let rain = rainfall(&self.world);
         let map = self.world.map_id;
+        let plan = self.world.made.as_ref().map(|m| &m.plan);
         if let Some(pos) = self.haul.thing.as_ref().map(|item| self.held_place(item)) {
             self.haul.thing.as_mut().unwrap().pos = pos;
         }
         for item in self.world.loose.iter_mut().chain(self.haul.thing.iter_mut()) {
             let at = item.pos;
             let touches = |stuff| self.hazards.pools.iter().any(|p| p.stuff == stuff && p.holds(Vec2::new(at.x, at.z), at.y));
-            if submerged(map, at) || touches(Stuff::Water) {
+            if in_water(map, plan, at) || touches(Stuff::Water) {
                 if item.burning > 0.0 { self.hazards.events.push(Event::Steam(at)); }
                 item.burning = 0.0;
             } else {
@@ -659,12 +667,13 @@ impl Game {
     /// Conditions of every body, and the damage they do.
     fn suffer(&mut self, dt: f32) {
         let (sickens, lick) = (self.menu.threat.infection, self.hazards.lick);
+        let map = self.world.map_id;
         let eye = self.camera.eye_position();
         // The player
         if self.player.alive && self.player.aboard.is_none() {
             let feet = self.player.world_pos();
             let mut status = self.player.harm.status;
-            let sick = self.hazards.touch(self.world.map_id, feet, &mut status, dt);
+            let sick = self.hazards.touch(map, feet, &mut status, dt, self.world.made.as_ref().map(|m| &m.plan));
             if self.god_mode {
                 (status.fire, status.poison, status.toxin, status.venom, status.rads, status.cold) = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
             } else if sick && sickens {
@@ -689,7 +698,7 @@ impl Game {
                 continue;
             }
             let feet = a.feet();
-            let sick = self.hazards.touch(self.world.map_id, feet, &mut a.harm.status, dt);
+            let sick = self.hazards.touch(map, feet, &mut a.harm.status, dt, self.world.made.as_ref().map(|m| &m.plan));
             if sick && sickens {
                 a.load = infection::bitten(a.load, dt * 4.0);
             }
@@ -705,7 +714,7 @@ impl Game {
         let (hazards, ordnance) = (&mut self.hazards, &mut self.ordnance);
         let mut hits = std::mem::take(&mut hazards.hits);
         self.zombies.suffer(dt, &mut hits, |feet, status| {
-            hazards.touch(self.world.map_id, feet, status, dt);
+            hazards.touch(map, feet, status, dt, self.world.made.as_ref().map(|m| &m.plan));
             if status.burning() && lick && feet.distance_squared(eye) < SHOWN * SHOWN {
                 ordnance.lick(feet + Vec3::Y * 0.8, 0.5);
             }

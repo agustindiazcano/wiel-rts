@@ -3079,7 +3079,8 @@ impl Game {
             }
         }
         if let Some(made) = self.world.made.as_ref().filter(|_| view != wiel_engine::lighting::View::Thermal) {
-            look = wiel_engine::lighting::SceneLook { view, ..made.plan.look(self.made_hour(), self.storm.flash, !crate::game::models::custom::wet(), self.elapsed) };
+            let global = made.plan.global_water() && models::custom::wet();
+            look = wiel_engine::lighting::SceneLook { view, ..made.plan.look(self.made_hour(), self.storm.flash, !global, self.elapsed) };
         }
         look.lighting.flashlight = self.flashlight(look.lighting.flashlight);
         if self.amoeba.active || self.world.map_id == MapId::Devonian {
@@ -3098,6 +3099,11 @@ impl Game {
         let lit = look.lighting.flashlight > 0.0;
         look.lighting.fog_start += push;
         look.lighting.fog_end += push;
+        if view == wiel_engine::lighting::View::Eye {
+            if let Some((water, depth)) = self.world.made.as_ref().and_then(|made| made.plan.submersion(eye)) {
+                lighting::water_fog(&mut look.lighting, depth, water.palette.color(), water.palette.visibility());
+            }
+        }
         enter(Phase::Engine);
         renderer.begin_frame(
             eye,

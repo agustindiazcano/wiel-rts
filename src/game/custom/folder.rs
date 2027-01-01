@@ -91,6 +91,8 @@ struct File<S, F, M, U> {
     foes: BTreeMap<String, Value>,
     models: Vec<M>,
     units: Vec<U>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    water: Vec<Value>,
 }
 
 type Loose = File<Value, Value, Value, Value>;
@@ -140,6 +142,7 @@ pub fn write(made: &Made, models: Vec<Model>, next_id: u32) -> Vec<(&'static str
         foes: FOES.iter().zip(&plan.mix).map(|(f, p)| (f.name.to_string(), serde_json::json!(Foe { weight: p.weight, from: p.from, boss: p.boss }))).collect(),
         models,
         units: units.collect(),
+        water: plan.water.iter().map(|body| serde_json::json!(body)).collect(),
     };
     let mut text = serde_json::to_vec_pretty(&file).expect("only numbers and words");
     text.push(b'\n');
@@ -185,6 +188,11 @@ pub fn read(slot: usize, text: &str, heights: &[u8], paint: &[u8]) -> Result<Rea
     for v in file.units {
         let mark = serde_json::from_value::<Unit>(v).ok().and_then(|u| mark_of(&u));
         check(mark.map(|m| plan.marks.push(m)).is_some());
+    }
+    for v in file.water {
+        let body = serde_json::from_value::<water::Body>(v).ok()
+            .filter(|b| plan.water.len() < water::MAX_BODIES && b.valid(recipe.size.side() * 0.5));
+        check(body.map(|b| plan.water.push(b)).is_some());
     }
     let mut models = Vec::with_capacity(file.models.len());
     for v in file.models {
@@ -236,6 +244,8 @@ mod tests {
         let mut made = Made::new(3, Recipe { size: Size::Small, shape: Shape::Hills, ground: Ground::Snow, seed: 5 });
         made.plan.name = "COLD PASS".into();
         assert!(made.plan.put_named("weather", "snow"));
+        assert!(made.plan.put_named("global_water", "off"));
+        made.plan.water.push(water::Body { center: [12.0, -7.0], radius: 8.0, level: 15.25, palette: water::Palette::Glacial });
         for (k, name) in ["start", "gunner", "fire"].iter().enumerate() {
             let mut m = Mark::new(kind_named(name).unwrap(), Vec2::new(0.1 + k as f32, -7.3), 0.7);
             m.own = k as u32 + 1;

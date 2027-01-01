@@ -983,6 +983,41 @@ impl Editor {
         self.set_plan(world, plan);
     }
 
+    /// Place or edit one water body as a single undo step.
+    pub fn edit_water(&mut self, world: &mut World, tool: Tool, at: Vec2, dimensions: Option<(f32, f32)>) -> bool {
+        use super::custom::{water::{Body, Palette, MAX_BODIES}, Set};
+        self.commit(world);
+        let Some(made) = &world.made else { return false };
+        let half = made.land.size.side() * 0.5;
+        let palette = Palette::ALL[made.plan.get(Set::WaterColor)];
+        let mut bodies = made.plan.water.clone();
+        if tool == Tool::LocalWater {
+            let (level, radius) = dimensions.unwrap_or_else(|| (terrain_height(at.x, at.y) + 0.5, self.radius));
+            let body = Body { center: at.to_array(), level, radius, palette };
+            if !body.valid(half) || bodies.len() >= MAX_BODIES {
+                return false;
+            }
+            bodies.push(body);
+        } else {
+            let Some((i, b)) = bodies.iter_mut().enumerate().filter(|(_, b)| b.covers(at))
+                .max_by(|(_, a), (_, b)| a.level.total_cmp(&b.level)) else { return false };
+            match tool {
+                Tool::RemoveLocalWater => { bodies.remove(i); }
+                Tool::LocalWaterColor => b.palette = palette,
+                Tool::LocalWaterUp | Tool::LocalWaterDown => {
+                    b.level += if tool == Tool::LocalWaterUp { 0.5 } else { -0.5 };
+                    if !b.valid(half) {
+                        return false;
+                    }
+                }
+                _ => return false,
+            }
+        }
+        self.plan(world, |plan| plan.water = bodies);
+        self.commit(world);
+        true
+    }
+
     /// Whole-map tools, and those of a single click.
     pub fn stamp(&mut self, world: &mut World, tool: Tool, at: Vec2) {
         self.commit(world);

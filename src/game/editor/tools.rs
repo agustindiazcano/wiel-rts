@@ -27,6 +27,11 @@ pub enum Tool {
     DryAll,
     WaterUp,
     WaterDown,
+    LocalWater,
+    LocalWaterUp,
+    LocalWaterDown,
+    LocalWaterColor,
+    RemoveLocalWater,
     Paint(Ground),
     /// Even from side to side, with this surface.
     Road(Ground),
@@ -49,9 +54,14 @@ impl Tool {
             Self::River => "RIVER",
             Self::Sea => "SEA",
             Self::Dry => "DRY LAND",
-            Self::DryAll => "NO WATER",
-            Self::WaterUp => "WATER UP",
-            Self::WaterDown => "WATER DOWN",
+            Self::DryAll => "FILL LOW GROUND",
+            Self::WaterUp => "LOWER ALL GROUND",
+            Self::WaterDown => "RAISE ALL GROUND",
+            Self::LocalWater => "PLACE LOCAL WATER",
+            Self::LocalWaterUp => "RAISE LOCAL WATER",
+            Self::LocalWaterDown => "LOWER LOCAL WATER",
+            Self::LocalWaterColor => "COLOR LOCAL WATER",
+            Self::RemoveLocalWater => "REMOVE LOCAL WATER",
             Self::Paint(g) | Self::Road(g) => g.label(),
             Self::NoRoads(..) => "REMOVE ROADS",
         }
@@ -60,7 +70,7 @@ impl Tool {
     pub fn hint(self) -> &'static str {
         match self {
             Self::Raise => "HOLD AND DRAG TO RAISE THE GROUND",
-            Self::Lower => "HOLD AND DRAG TO LOWER THE GROUND: UNDER WATER LEVEL IT FILLS UP",
+            Self::Lower => "HOLD AND DRAG TO LOWER THE GROUND",
             Self::Smooth => "HOLD AND DRAG TO MAKE THE GROUND SOFTER",
             Self::Rough => "HOLD AND DRAG TO MAKE THE GROUND UNEVEN",
             Self::Level => "DRAG: THE GROUND TAKES THE HEIGHT WHERE YOU STARTED",
@@ -68,9 +78,14 @@ impl Tool {
             Self::River => "DRAG ALONG THE COURSE OF THE RIVER",
             Self::Sea => "CLICK: SEA FROM THERE TO THE CLOSEST SIDE OF THE MAP",
             Self::Dry => "HOLD AND DRAG TO LIFT THE BOTTOM OUT OF THE WATER",
-            Self::DryAll => "LIFTS EVERY BOTTOM OUT OF THE WATER",
-            Self::WaterUp => "THE WATER RISES HALF A METER ON THE WHOLE MAP",
-            Self::WaterDown => "THE WATER FALLS HALF A METER ON THE WHOLE MAP",
+            Self::DryAll => "RAISE GROUND BELOW THE GLOBAL SEA LEVEL",
+            Self::WaterUp => "LOWER THE ENTIRE TERRAIN BY HALF A METER",
+            Self::WaterDown => "RAISE THE ENTIRE TERRAIN BY HALF A METER",
+            Self::LocalWater => "CLICK A BASIN. THE RADIUS SETS ITS REACH AND THE SURFACE STARTS HALF A METER ABOVE THE CLICKED GROUND",
+            Self::LocalWaterUp => "CLICK A BODY OF WATER TO RAISE ITS SURFACE HALF A METER",
+            Self::LocalWaterDown => "CLICK A BODY OF WATER TO LOWER ITS SURFACE HALF A METER",
+            Self::LocalWaterColor => "CLICK A BODY OF WATER TO APPLY THE SELECTED WATER COLOR",
+            Self::RemoveLocalWater => "CLICK A BODY OF WATER TO REMOVE IT",
             Self::Paint(_) => "HOLD AND DRAG TO PAINT",
             Self::Road(_) => "DRAG TO DRAW A ROAD, OR SHIFT+CLICK FOR STRAIGHT STRETCHES",
             Self::NoRoads(..) => "THIS SURFACE GOES BACK TO THE GROUND OF THE MAP",
@@ -80,6 +95,10 @@ impl Tool {
     /// Applied to the whole map as soon as it is chosen.
     pub fn at_once(self) -> bool {
         matches!(self, Self::WaterUp | Self::WaterDown | Self::DryAll | Self::NoRoads(..))
+    }
+
+    pub fn local_water(self) -> bool {
+        matches!(self, Self::LocalWater | Self::LocalWaterUp | Self::LocalWaterDown | Self::LocalWaterColor | Self::RemoveLocalWater)
     }
 
     /// How far from the brush the ground may change.
@@ -130,7 +149,7 @@ impl Tool {
                 Self::Paint(new) => (h, if far < 0.86 { new } else { g }),
                 // Across, it is as high as in the middle; along, it follows the land.
                 Self::Road(new) => (h + (terrain_height(p.x, p.y) - h) * if far < 0.7 { 0.5 } else { 0.5 * (1.0 - far) / 0.3 }, if far < 0.80 { new } else { g }),
-                Self::Sea | Self::WaterUp | Self::WaterDown | Self::DryAll | Self::NoRoads(..) => (h, g),
+                _ => (h, g),
             }
         });
         Some(area)

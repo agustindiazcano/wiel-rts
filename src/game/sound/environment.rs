@@ -17,7 +17,7 @@ pub(super) fn step(game: &Game, feet: Vec3) -> Sfx {
         return Sfx::StepMetal;
     }
     if map == MapId::Custom {
-        if terrain_height(p.x, p.y) < -0.02 {
+        if game.world.made.as_ref().is_some_and(|m| m.plan.submersion(feet).is_some()) {
             return Sfx::StepWater;
         }
         if let Some(made) = game.world.made.as_deref() {
@@ -78,7 +78,7 @@ pub(super) fn underwater(game: &Game, listener: Vec3) -> bool {
         MapId::Devonian => listener.y < 0.0,
         MapId::Chimera => listener.y < 0.0 && chimera::lake(xz) < 0.0,
         MapId::Amoeba => listener.y < 0.0 && !crate::game::models::amoeba::in_nest(listener) && crate::game::models::amoeba::lake_dist(xz.x, xz.y) < 1.0,
-        MapId::Custom => custom::wet() && listener.y < 0.0 && terrain_height(xz.x, xz.y) < 0.0,
+        MapId::Custom => game.world.made.as_ref().is_some_and(|m| m.plan.submersion(listener).is_some()),
         _ => false,
     }
 }
@@ -103,7 +103,7 @@ fn ground_step(ground: Ground) -> Sfx {
 /// Rain, wind and surf strengths at the listener, each in the range 0..1.
 pub(super) fn levels(game: &Game, listener: Vec3) -> [f32; 3] {
     if let Some((wind, storm)) = game.weather_noise() {
-        let surf = if custom::wet() { near_water(listener) * 0.72 } else { 0.0 };
+        let surf = if custom::wet() && game.world.made.as_ref().is_some_and(|m| m.plan.global_water()) { near_water(listener) * 0.72 } else { 0.0 };
         return [storm, wind, surf];
     }
 

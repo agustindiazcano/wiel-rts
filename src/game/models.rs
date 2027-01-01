@@ -237,6 +237,7 @@ fn raw(id: usize) -> MeshData {
         i if i == MeshId::Islet as usize => carrier::islet(),
         i if i == MeshId::Jet as usize => carrier::jet(),
         i if i == MeshId::Sea as usize => carrier::sea(),
+        i if i == MeshId::LocalWater as usize => custom::water_disk(),
         i if i == MeshId::Seabed as usize => carrier::seabed(),
         i if i == MeshId::LittleBird as usize => vehicles::little_bird(),
         i if i == MeshId::LittleRotor as usize => vehicles::little_rotor(),
@@ -726,6 +727,9 @@ fn raw(id: usize) -> MeshData {
 fn traits(id: usize) -> MeshTraits {
     use MeshId::*;
     let any = |list: &[MeshId]| list.iter().any(|&m| m as usize == id);
+    if id == LocalWater as usize {
+        return MeshTraits { kind: MeshKind::Full, water: true, casts_shadow: false, organic: false, shadow_mesh: None };
+    }
     let kind = if any(&[Terrain, TerrainAlien, TerrainXenoPrime, TerrainWaste, TerrainRefinery, TerrainJungle, TerrainIce, FortressIsle, TerrainNormandy, TerrainLab, LabYard, LabFloor, TerrainLeo, TerrainProving, TerrainEffects, TerrainSnowTown, TerrainAmoeba, TerrainWaterLab, TerrainChimera, TerrainDevonian]) {
         MeshKind::Terrain
     } else if any(&[ZombieLod, XenomorphLod, XenoSpitterLod, XenoPrimeWarriorLod, Raptor, Rex, Squid, Android, Juggernaut, Sentinel, Walker, Scarab, Mantis, HiveQueen, SandWorm, Tyrant, BuilderDroid, Amalgam, Sower, Harpy, Lurker, BroodSac, ChimeraHeart]) {

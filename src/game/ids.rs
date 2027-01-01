@@ -1004,6 +1004,7 @@ pub enum MeshId {
     DevonianCrinoid,
     DevonianCoral,
     DevonianSponge,
+    LocalWater,
     COUNT,
 }
 

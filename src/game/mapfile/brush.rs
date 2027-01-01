@@ -6,9 +6,9 @@ use wiel_engine::mesh::builder::{fbm3, hash2};
 use super::ground::{bounds, depth, drawn};
 use super::schema::{Entity, Op, Type};
 use super::validate::unknown;
-use crate::game::custom::Ground;
+use crate::game::custom::{Ground, Made};
 use crate::game::editor::palette;
-use crate::game::models::custom::{standable, Land};
+use crate::game::models::custom::{height, standable};
 use crate::game::world::Kit;
 
 /// Most models of one entry.
@@ -16,7 +16,7 @@ pub const MOST_MODELS: usize = 600;
 
 /// What is on the map already, for woods to go around it.
 pub struct Site<'a> {
-    pub land: Option<&'a Land>,
+    pub made: Option<&'a Made>,
     /// Half side of what can be walked.
     pub half: f32,
     /// Places that are taken, with their radius.
@@ -35,7 +35,7 @@ fn paved(name: Option<&str>) -> bool {
 impl Site<'_> {
     /// Texture of the closest node.
     fn ground(&self, p: Vec2) -> Option<Ground> {
-        let land = self.land?;
+        let land = &self.made?.land;
         let k = ((p + land.size.side() * 0.5) / land.size.step()).round().clamp(Vec2::ZERO, Vec2::splat((land.size.nodes() - 1) as f32));
         Some(land.paint[k.y as usize * land.size.nodes() + k.x as usize])
     }
@@ -45,7 +45,9 @@ impl Site<'_> {
         if p.abs().max_element() > self.half || self.taken.iter().any(|(q, r)| p.distance_squared(*q) < (r + room) * (r + room)) {
             return false;
         }
-        if self.land.is_some() && (!standable(p) || crate::game::models::terrain_height(p.x, p.y) < 0.35) {
+        if self.made.is_some_and(|made| {
+            !standable(p, Some(&made.plan)) || made.plan.water_at(p, height(p.x, p.y) - 0.35).is_some()
+        }) {
             return false;
         }
         if matches!(self.ground(p), Some(Ground::Asphalt | Ground::Concrete | Ground::Lava | Ground::Ice)) {
@@ -91,7 +93,7 @@ fn number(e: &Entity, name: &str, v: Option<f32>, usual: f32, range: std::ops::R
 /// Splits the woods and the lines of `entities`; the rest stays as it is.
 pub fn split(entities: Vec<Entity>, site: &Site, out: &mut Vec<String>) -> Vec<Entity> {
     let ops: Vec<Entity> = entities.iter().filter(|e| e.what == Type::TerrainOp).map(drawn).collect();
-    let mut site = Site { land: site.land, half: site.half, taken: site.taken.clone() };
+    let mut site = Site { made: site.made, half: site.half, taken: site.taken.clone() };
     // What comes in the same patch takes its place too.
     for e in &entities {
         let (Some([x, _, z]), Type::Prop | Type::Unit) = (e.pos, e.what) else { continue };

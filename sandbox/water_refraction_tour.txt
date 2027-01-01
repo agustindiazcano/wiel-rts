@@ -1,0 +1,44 @@
+# Run after local_water_tour.txt in the same isolated --maps directory.
+# The saved map has a glacial lake, a turbid lake and a floating boat.
+fixeddt 0.033333
+map made 1
+timescale 0
+hud off
+gfx high
+cam pose -21 12 8 -15 8.7 0
+frames 12
+screenshot sandbox/out/water_refract_shore_high.png
+cam pose 19 10.4 5.1 15 6.65 0
+frames 8
+screenshot sandbox/out/water_refract_hull_high.png
+cam pose 18.8 6.8 1.4 15 6.6 0
+frames 5
+screenshot sandbox/out/water_refract_cross_above.png
+cam pose 18.8 6.55 1.4 15 6.6 0
+frames 5
+screenshot sandbox/out/water_refract_cross_edge.png
+cam pose 18.8 6.35 1.4 15 6.6 0
+frames 5
+screenshot sandbox/out/water_refract_cross_below.png
+gfx set fftocean 0
+cam pose -21 12 8 -15 8.7 0
+frames 8
+screenshot sandbox/out/water_refract_shore_no_fft.png
+gfx ultra
+frames 8
+screenshot sandbox/out/water_refract_shore_ultra.png
+gfx high
+gfx set waterrefraction 0
+cam pose 19 10.4 5.1 15 6.65 0
+frames 8
+screenshot sandbox/out/water_refract_hull_off.png
+cam pose -21 12 8 -15 8.7 0
+frames 8
+screenshot sandbox/out/water_refract_shore_off.png
+cam pose 19 10.4 5.1 15 6.65 0
+gfx photoreal
+frames 8
+screenshot sandbox/out/water_refract_hull_photoreal.png
+gfx toaster
+frames 8
+screenshot sandbox/out/water_refract_hull_toaster.png

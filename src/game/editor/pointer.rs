@@ -602,6 +602,10 @@ impl Editor {
         }
         let click = input.left_just_pressed && !over;
         match (tool, ground) {
+            (tool, Some(at)) if tool.local_water() && click => {
+                self.edit_water(world, tool, at, None);
+            }
+            (tool, _) if tool.local_water() => {}
             (Tool::Sea, Some(at)) if click => self.stamp(world, tool, at),
             (Tool::Sea, _) => {}
             (Tool::Road(_), Some(at)) if input.left_down && !over && (self.stroke.is_some() || click) => {
