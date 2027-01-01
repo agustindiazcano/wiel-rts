@@ -139,7 +139,7 @@ macro_rules! setting {
 }
 
 /// Rows of the page, after the preset.
-static SETTINGS: [Setting; 61] = [
+static SETTINGS: &[Setting] = &[
     setting!("scale", "RENDER SCALE", 3, Unit::Percent, [0.5, 0.6, 0.65, 0.7, 0.8, 0.85, 1.0, 1.25, 1.5, 2.0], render_scale: f32, "PIXELS DRAWN. ABOVE 100% = SUPERSAMPLING (VERY HEAVY)"),
     setting!("fps", "HOLD FRAME RATE", 0, Unit::Rate, [0.0, 30.0, 45.0, 60.0, 90.0, 120.0], target_fps: f32, "SMART GOVERNOR: TRIMS HEAVY PASSES THEN RESOLUTION TO HOLD FPS"),
     Setting {
@@ -210,6 +210,8 @@ static SETTINGS: [Setting; 61] = [
     },
     setting!("wet", "WET GROUND", 1, wet_surfaces, "PUDDLES AND POROSITY DARKENING ON WET MAPS AND RAIN"),
     setting!("ripples", "WET RIPPLES & SHEEN", 1, wet_ripples, "ANIMATED RAINDROP RINGS IN PUDDLES AND WET SHEEN ON UNITS"),
+    #[cfg(feature = "local-water-optics")]
+    setting!("waterrefraction", "WATER REFRACTION", 2, water_refraction, "BENDS THE CURRENT OPAQUE SCENE AT WATER SURFACES WITH AN OPTICAL PALETTE"),
     setting!("fftocean", "FFT OCEAN & CAUSTICS", 2, fft_ocean, "3-CASCADE JONSWAP/TMA GPU FFT WAVES - JACOBIAN FOAM AND RGB CAUSTICS"),
     setting!("shafts", "LIGHT SHAFTS", 2, Unit::Names(&["OFF", "LOW", "MEDIUM", "HIGH", "OVERDRIVE"]), [0.0, 6.0, 12.0, 20.0, 32.0], light_shafts: u32, "STBN-JITTERED VOLUMETRIC SUNBEAMS THROUGH THE AIR"),
     Setting {
@@ -563,7 +565,7 @@ impl Graphics {
     pub fn text(&self) -> String {
         let mut out = format!("level {}\n", self.level.name());
         if self.level == Level::Custom {
-            for s in &SETTINGS {
+            for s in SETTINGS {
                 let _ = writeln!(out, "{} {}", s.key, (s.get)(self));
             }
         } else {
@@ -926,7 +928,7 @@ mod tests {
         for level in &Level::ALL[2..] {
             let mut g = Graphics::default();
             g.choose(*level);
-            for s in &SETTINGS {
+            for s in SETTINGS {
                 let v = (s.get)(&g);
                 assert!(s.values.iter().any(|&x| (x - v).abs() < 1e-4), "{level:?}: {} = {v}", s.key);
                 let mut copy = g.clone();

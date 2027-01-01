@@ -1,0 +1,61 @@
+# Run with an empty --maps directory. Two elevated surfaces and a dry depression below sea level.
+gfx photoreal
+fixeddt 0.033333
+make new 1 small flat grass 4
+make set enemy_waves off
+make set global_water off
+make raise -16 0 21 1.6
+make lower -16 0 10 1.1
+make raise 15 0 18 1.35
+make lower 15 0 9 1.1
+make lower 0 22 8 0.5
+make set new_water_color glacial
+make water place -16 0 9 8
+make set new_water_color turbid
+make water place 15 0 6 7
+make water raise 15 0
+make water info
+editor undo
+make water info
+editor redo
+make unit shed 35 24
+make unit boat 15 0
+make water info
+cam pose 1 32 25 0 6 0
+frames 8
+screenshot sandbox/out/local_water_editor.png
+editor save
+map earth
+map made 1
+make water info
+make water at -16 8.3 1
+make water at -16 9.3 1
+make water at 15 5.7 1
+make water at 0 -0.5 22
+hud off
+cam pose 0 42 28 0 5 0
+frames 3
+screenshot sandbox/out/local_water_above.png
+cam pose -16 8.3 1 -16 9.1 -2
+frames 5
+screenshot sandbox/out/local_water_under.png
+cam pose 15 5.7 1 15 6.6 -2
+frames 5
+screenshot sandbox/out/local_water_turbid.png
+hud on
+cam free
+tp -16 0 6.2
+cam fps
+key ctrl on
+frames 75
+key ctrl off
+screenshot sandbox/out/local_water_dive.png
+key space on
+frames 45
+key space off
+screenshot sandbox/out/local_water_surface.png
+gfx toaster
+hud off
+cam pose 0 42 28 0 5 0
+frames 3
+screenshot sandbox/out/local_water_toaster.png

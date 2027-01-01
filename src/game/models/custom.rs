@@ -1,5 +1,4 @@
-//! Ground of the maps made in the editor: a grid of heights and textures that can be sculpted. The
-//! water is the engine's clear sea at y = 0, so whatever is dug below that is a lake, a river or sea.
+//! Sculptable terrain and reusable water geometry for maps made in the editor.
 
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 
@@ -23,6 +22,22 @@ pub const DEEPEST: f32 = -12.0;
 pub const HIGHEST: f32 = 70.0;
 /// Deeper than this nobody can wade.
 pub const WADE: f32 = -1.1;
+
+/// Unit-radius water surface, with both faces for views from the shore and underneath.
+pub fn water_disk() -> MeshData {
+    const SIDES: usize = 96;
+    let mut mesh = MeshBuilder::new(MAT_WATER);
+    let rim = |i: usize| {
+        let p = Vec2::from_angle(i as f32 * std::f32::consts::TAU / SIDES as f32);
+        Vec3::new(p.x, 0.0, p.y)
+    };
+    for i in 0..SIDES {
+        for normal in [Vec3::Y, Vec3::NEG_Y] {
+            mesh.tri(Vec3::ZERO, rim(i), rim(i + 1), [1.0; 3], normal);
+        }
+    }
+    mesh.finish_raw()
+}
 /// Level ground around a building, at least, and the meters in which it meets the land.
 const APRON: f32 = 1.5;
 const BLEND: f32 = 6.0;
@@ -136,12 +151,13 @@ pub fn wet() -> bool {
 }
 
 /// Whether somebody can stand at `p`: neither deep water nor a cliff.
-pub fn standable(p: Vec2) -> bool {
+pub fn standable(p: Vec2, plan: Option<&crate::game::custom::Plan>) -> bool {
     let h = height(p.x, p.y);
     if let Some(can) = super::decks::footing(h, p) {
         return can;
     }
-    if h < WADE {
+    let surface = plan.map_or(Some(0.0), |plan| plan.water_at(p, h).map(|water| water.level));
+    if surface.is_some_and(|y| h - y < WADE) {
         return false;
     }
     let slope = Vec2::new(height(p.x + 0.8, p.y) - height(p.x - 0.8, p.y), height(p.x, p.y + 0.8) - height(p.x, p.y - 0.8)) / 1.6;
@@ -149,13 +165,13 @@ pub fn standable(p: Vec2) -> bool {
 }
 
 /// Closest point to `p` where somebody can stand, or `p` when there is none around.
-pub fn footing(p: Vec2) -> Vec2 {
-    if standable(p) {
+pub fn footing(p: Vec2, plan: &crate::game::custom::Plan) -> Vec2 {
+    if standable(p, Some(plan)) {
         return p;
     }
     for ring in 1..60 {
         let r = 0.25 * ring as f32 * (1.0 + ring as f32 * 0.03);
-        let found = (0..24).map(|k| p + Vec2::from_angle(k as f32 / 24.0 * std::f32::consts::TAU) * r).find(|&q| standable(q));
+        let found = (0..24).map(|k| p + Vec2::from_angle(k as f32 / 24.0 * std::f32::consts::TAU) * r).find(|&q| standable(q, Some(plan)));
         if let Some(q) = found {
             return q;
         }
@@ -726,7 +742,7 @@ mod tests {
                 let land = Land::new(Size::Medium, shape, Ground::Sand, seed);
                 land.publish_all();
                 assert!(land.heights.iter().all(|h| (DEEPEST..=HIGHEST).contains(h) && *h <= ceiling()));
-                assert!(standable(Vec2::ZERO), "{shape:?} {seed}");
+                assert!(standable(Vec2::ZERO, None), "{shape:?} {seed}");
                 let watery = matches!(shape, Shape::Valley | Shape::Lakes | Shape::Island);
                 assert!(wet() || !watery, "{shape:?} {seed} has no water");
             }
@@ -774,8 +790,9 @@ mod tests {
         let old = land.cut(area);
         land.alter(area, |_, _, _| (-4.0, Ground::Mud));
         assert_eq!(land.stale, 1, "only the first tile changed");
-        assert!(height(-90.0, -90.0) < -1.0 && !standable(Vec2::splat(-90.0)));
-        assert!(standable(footing(Vec2::splat(-90.0))));
+        let plan = crate::game::custom::Plan::default();
+        assert!(height(-90.0, -90.0) < -1.0 && !standable(Vec2::splat(-90.0), Some(&plan)));
+        assert!(standable(footing(Vec2::splat(-90.0), &plan), Some(&plan)));
         land.paste(&old);
         assert!(land.heights == before.heights && land.paint == before.paint);
         assert!(land.around(Vec2::splat(900.0), 5.0).is_none());

@@ -297,6 +297,9 @@ impl Editor {
             s.row(Look::Button, Act::Tool(Tool::NoRoads(road, made.recipe.ground)), "REMOVE ALL OF THEM").help("THE SURFACE IN HAND, OR ASPHALT, GOES BACK TO THE GROUND OF THE MAP").needs(road != made.recipe.ground, "THE WHOLE MAP IS MADE OF THIS");
         }
         if self.group(s, id + 3, "WATER") {
+            self.lay_tools(s, 2, &[Tool::LocalWater, Tool::RemoveLocalWater, Tool::LocalWaterUp, Tool::LocalWaterDown, Tool::LocalWaterColor]);
+            self.set(s, made, Set::WaterColor, "COLOR FOR PLACEMENT AND THE COLOR LOCAL WATER TOOL");
+            self.set(s, made, Set::GlobalWater, "FILL LOW GROUND WITH THE MAP-WIDE SEA AT ZERO METERS");
             self.lay_tools(s, 2, &[Tool::Lake, Tool::River, Tool::Sea, Tool::Dry, Tool::WaterUp, Tool::WaterDown, Tool::DryAll]);
             self.set(s, made, Set::WaterLook, "FORMULAS THAT LIGHT THE WATER");
         }

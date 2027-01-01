@@ -143,8 +143,24 @@ impl World {
         for k in 0..land.size.tiles().pow(2) {
             renderer.submit_uncullable(custom_tile(k), plain);
         }
-        if custom::wet() {
+        if made.plan.global_water() && custom::wet() {
             renderer.submit_uncullable(MeshId::Sea, plain);
+        }
+        for water in &made.plan.water {
+            let [x, z] = water.center;
+            let center = Vec3::new(x, water.level, z);
+            let scale = Vec3::new(water.radius, 1.0, water.radius);
+            let [r, g, b] = water.palette.color();
+            let transform = Mat4::from_scale_rotation_translation(scale, Quat::IDENTITY, center);
+            let instance = InstanceRaw::new(transform, [r, g, b, 1.0]);
+            #[cfg(feature = "local-water-optics")]
+            renderer.submit_water_body(MeshId::LocalWater, instance, wiel_engine::ocean::WaterBody {
+                center,
+                radius: water.radius,
+                palette: water.palette.optics(),
+            });
+            #[cfg(not(feature = "local-water-optics"))]
+            renderer.submit(MeshId::LocalWater, instance, center, water.radius);
         }
         self.render_beyond(renderer);
         self.render_grass(renderer);
@@ -219,7 +235,7 @@ impl World {
                 }
                 let y = terrain_height(p.x, p.y);
                 let d2 = Vec3::new(p.x, y, p.y).distance_squared(eye);
-                if y < 0.45 || d2 > reach * reach {
+                if d2 > reach * reach || made.plan.water_at(p, y - 0.45).is_some() {
                     continue;
                 }
                 if self.town.as_ref().is_some_and(|t| t.buildings.iter().any(|b| b.holds(p, 0.5))) {

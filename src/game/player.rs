@@ -982,6 +982,47 @@ impl Player {
         }
     }
 
+    /// Water in a made map can hold the soldier above its terrain and allow a controlled dive.
+    fn swim(&mut self, dt: f32, movement: Vec2, vertical: f32, world: &World) -> bool {
+        let Some(made) = &world.made else { return false };
+        let feet = self.feet();
+        if self.perch.is_some() || world.indoors(feet) {
+            return false;
+        }
+        let surface = |p: Vec2| {
+            let bed = terrain_height(p.x, p.y);
+            made.plan.water_at(p, bed).filter(|s| s.level - bed > 1.1 && feet.y < s.level - 0.60)
+        };
+        let next = world.clear_of_walls(self.position + movement * (2.8 * dt), self.radius);
+        let (at, level) = if let Some(water) = surface(next) {
+            (next, water.level)
+        } else if let Some(water) = surface(self.position) {
+            if world.walkable(next) && terrain_height(next.x, next.y) <= feet.y + 0.45 {
+                self.position = next;
+                self.land();
+                return true;
+            }
+            (self.position, water.level)
+        } else {
+            return false;
+        };
+        let bed = terrain_height(at.x, at.y);
+        let neutral = (level - 1.25).max(bed);
+        let y = if vertical == 0.0 {
+            feet.y + (neutral - feet.y).clamp(0.0, 1.65 * dt)
+        } else {
+            feet.y + vertical * 2.4 * dt
+        };
+        self.velocity = (at - self.position) / dt.max(0.001);
+        self.position = at;
+        self.land();
+        self.height = y.clamp(bed, (level - 0.75).max(bed)) - bed;
+        self.stance = Stance::Standing;
+        self.is_sprinting = false;
+        self.dash_timer = 0.0;
+        true
+    }
+
     /// `travel` between the floors of a building: up steps and flights of stairs, under ceilings, and
     /// down when it walks off an edge.
     fn travel_floors(&mut self, dt: f32, next: Vec2, feet: f32, world: &World) {
@@ -1228,14 +1269,19 @@ impl Player {
         }
         self.is_moving = has_move;
 
-        if input.is_key_just_pressed(KeyCode::Space) && drive.is_none() {
+        let ascend = input.is_key_down(KeyCode::Space);
+        let descend = input.is_key_down(KeyCode::ControlLeft) || input.is_key_down(KeyCode::ControlRight);
+        let swimming = drive.is_none() && self.grab.is_none() && !crawls
+            && self.swim(dt, move_input, ascend as u8 as f32 - descend as u8 as f32, world);
+
+        if !swimming && input.is_key_just_pressed(KeyCode::Space) && drive.is_none() {
             if crawls {
                 self.stance = Stance::Crouched;
             } else {
                 self.jump();
             }
         }
-        self.hold = if input.is_key_down(KeyCode::Space) && drive.is_none() && !crawls { self.hold + dt } else { 0.0 };
+        self.hold = if !swimming && ascend && drive.is_none() && !crawls { self.hold + dt } else { 0.0 };
         if self.hold > Self::GRAB_HOLD && self.grab.is_none() {
             self.start_climb(if has_move { move_input } else { self.forward_xz() }, world);
         }
@@ -1246,7 +1292,7 @@ impl Player {
         }
 
         // Tactical dash (T, which rebuilds the experiment in the labs)
-        if input.is_key_just_pressed(KeyCode::KeyT)
+        if !swimming && input.is_key_just_pressed(KeyCode::KeyT)
             && drive.is_none()
             && !matches!(world.map_id, MapId::PhysicsLab | MapId::WaterLab)
             && self.dash_cooldown <= 0.0
@@ -1271,14 +1317,16 @@ impl Player {
         }
 
         // Sprint logic (Shift)
-        let wants_sprint = has_move
+        let wants_sprint = !swimming && has_move
             && !crawls
             && drive.map_or(input.is_key_down(KeyCode::ShiftLeft) || input.is_key_down(KeyCode::ShiftRight), |d| d.run);
         // Nobody runs on their knees.
         if wants_sprint {
             self.stance = Stance::Standing;
         }
-        if self.dash_timer > 0.0 {
+        if swimming {
+            self.breath.go(dt, self.velocity.length(), self.max_stamina);
+        } else if self.dash_timer > 0.0 {
             self.dash_timer -= dt;
             self.is_sprinting = false;
             self.velocity = self.dash_dir * Self::DASH_SPEED;
@@ -1313,7 +1361,9 @@ impl Player {
             self.velocity = slide.map_or(self.velocity.lerp(target_vel, accel), |s| s * gait::WALK);
         }
 
-        self.travel(dt, self.position + self.velocity * dt, world);
+        if !swimming {
+            self.travel(dt, self.position + self.velocity * dt, world);
+        }
         self.settle(dt, world);
         if was_airborne && !self.airborne {
             self.anim.trigger_land(1.0);

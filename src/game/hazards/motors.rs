@@ -50,7 +50,7 @@ impl Game {
     }
 
     pub(super) fn burn_vehicles(&mut self, dt: f32) {
-        let (map, lick) = (self.world.map_id, self.hazards.lick);
+        let lick = self.hazards.lick;
         if lick && !self.hazards.pools.is_empty() {
             // One pool each time is enough to find the parked cars that stand in a fire
             self.hazards.turn = (self.hazards.turn + 1) % self.hazards.pools.len();
@@ -67,7 +67,7 @@ impl Game {
             }
             let on_floor = |q: &Pool| (q.at.y - car.pos.y).abs() < 1.5;
             let pools = &self.hazards.pools;
-            if car.sunk > 0.0 || submerged(map, car.pos) || pools.iter().any(|q| q.stuff == Stuff::Water && on_floor(q) && q.xz().distance(car.xz()) + car.half_width() <= q.reach()) {
+            if car.sunk > 0.0 || submerged(&self.world, car.pos) || pools.iter().any(|q| q.stuff == Stuff::Water && on_floor(q) && q.xz().distance(car.xz()) + car.half_width() <= q.reach()) {
                 if self.vehicles.list[i].quench() {
                     self.hazards.events.push(Event::Steam(car.pos + Vec3::Y));
                 }

@@ -1218,8 +1218,8 @@ impl World {
             return false;
         }
         // Straight to the answer: looking for the closest shore from every cell of a lake takes minutes.
-        if self.made.is_some() {
-            return crate::game::models::custom::standable(p);
+        if let Some(made) = &self.made {
+            return crate::game::models::custom::standable(p, Some(&made.plan));
         }
         self.foothold(p, 0.3).distance_squared(p) < 1e-4
     }
@@ -1233,7 +1233,7 @@ impl World {
             MapId::WaterLab => crate::game::models::water_lab::footing(p, margin),
             MapId::HiveWorld => hive_world::footing(p, margin),
             MapId::Chimera => crate::game::models::chimera::footing(p, margin),
-            MapId::Custom if self.made.is_some() => crate::game::models::custom::footing(p),
+            MapId::Custom => self.made.as_ref().map_or(p, |made| crate::game::models::custom::footing(p, &made.plan)),
             _ => p,
         }
     }

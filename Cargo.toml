@@ -23,6 +23,8 @@ c-kernels = ["wiel_engine/physics-c-kernels"]
 alloc-meter = []
 # Reuse the test RNG for reproducible sandbox runs (WIEL_SEED defaults to zero).
 bench-seed = []
+# Requires the local Wiel Engine patch until the water optics API is released.
+local-water-optics = []
 
 [dependencies]
 # The engine is another repository. To try local changes to it, see AGENTS.md.

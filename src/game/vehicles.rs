@@ -613,6 +613,7 @@ impl Vehicle {
         let slip = self.vel - ahead * self.vel.dot(ahead);
         self.vel = ahead * along + slip * (-2.4 * dt).exp();
         self.vel.y = 0.0;
+        let from = self.pos;
         self.pos += self.vel * dt;
         if world.map_id == MapId::Carrier {
             for reach in [3.8f32, 0.0, -3.8] {
@@ -628,6 +629,26 @@ impl Vehicle {
         let limit = world.arena_half_size;
         self.pos.x = self.pos.x.clamp(-limit, limit);
         self.pos.z = self.pos.z.clamp(-limit, limit);
+        if let Some(made) = &world.made {
+            let along = Vec2::new(ahead.x, ahead.z);
+            let center = self.xz();
+            let bed = terrain_height(center.x, center.y);
+            let water = made.plan.water_at(center, bed);
+            let floats = water.filter(|surface| [-3.8, 0.0, 3.8].into_iter().all(|offset| {
+                let p = center + along * offset;
+                let bed = terrain_height(p.x, p.y);
+                surface.level - bed >= 0.35 && made.plan.water_at(p, bed).is_some_and(|s| s.level == surface.level)
+            }));
+            if let Some(surface) = floats {
+                self.pos.y = surface.level;
+            } else {
+                self.pos = from;
+                self.vel = Vec3::ZERO;
+                let bed = terrain_height(from.x, from.z);
+                self.pos.y = made.plan.water_at(self.xz(), bed).map_or(bed, |s| s.level);
+            }
+            return;
+        }
         let fast = (along / BOAT.speed).clamp(0.0, 1.0);
         // 5-point wave riding (`rideWaves`): hull lifts to mean wave height and tilts with wave slope.
         let (wave_y, wave_pitch, wave_roll) = crate::game::lab::water::ride_waves_5pt(

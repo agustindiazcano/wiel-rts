@@ -183,7 +183,15 @@ impl Game {
                     self.loot.drop(Vec3::new(at.x, terrain_height(at.x, at.y), at.y), Item::new(kind));
                 }
                 What::Xeno(kind) => self.zombies.settle_xeno(self.world.resolve_circle(at, 0.75), kind, CAMP),
-                What::Ride(kind) => self.vehicles.park(kind, at, yaw),
+                What::Ride(kind) => {
+                    self.vehicles.park(kind, at, yaw);
+                    if kind == super::vehicles::VehicleKind::Boat {
+                        if let Some(boat) = self.vehicles.list.last_mut() {
+                            let bed = terrain_height(at.x, at.y);
+                            boat.pos.y = self.world.made.as_ref().and_then(|m| m.plan.water_at(at, bed)).map_or(bed, |s| s.level);
+                        }
+                    }
+                }
                 What::Squad(_) | What::Guard | What::Civilian(..) | What::Start | What::Entry | What::Blaze(_) | What::Lamp(_) | What::Structure(_) | What::Nest(_) | What::Goal | What::Whirlpool | What::Building(..) => {}
             }
             if m.enemy_owned() {
@@ -555,7 +563,7 @@ pub fn describe(made: &Made) -> String {
     let r = &made.recipe;
     format!(
         "map {} {} {} {} side={} arena={} heights={deep:.1}..{top:.1} water={} units={} winter={} middle={:.2}",
-        made.slot + 1, r.size.label(), r.shape.label(), r.ground.label(), made.land.size.side(), made.land.size.arena() * 2.0, custom::wet(), made.plan.marks.len(), made.plan.season() == Season::Winter, terrain_height(0.0, 0.0),
+        made.slot + 1, r.size.label(), r.shape.label(), r.ground.label(), made.land.size.side(), made.land.size.arena() * 2.0, !made.plan.water.is_empty() || (made.plan.global_water() && custom::wet()), made.plan.marks.len(), made.plan.season() == Season::Winter, terrain_height(0.0, 0.0),
     )
 }
 

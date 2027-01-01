@@ -646,6 +646,17 @@ pub fn dive(l: &mut Lighting, depth: f32) {
     l.fog_end += (85.0 - l.fog_end) * k;
 }
 
+/// Reduce visibility as the eye crosses the surface into water.
+pub fn water_fog(l: &mut Lighting, depth: f32, scatter: [f32; 3], visibility: f32) {
+    let k = (depth / 0.45).clamp(0.0, 1.0);
+    let daylight = l.ambient.clamp(0.15, 1.0);
+    for (fog, color) in l.fog_color.iter_mut().zip(scatter) {
+        *fog += (color * daylight - *fog) * k;
+    }
+    l.fog_start *= 1.0 - k;
+    l.fog_end += (visibility.min(l.fog_end) - l.fog_end) * k;
+}
+
 /// The cavern of the nest: no moon, and a dim warm light that comes from everywhere.
 pub fn nest(l: &mut Lighting) {
     l.sun_color = [0.10, 0.07, 0.07];
