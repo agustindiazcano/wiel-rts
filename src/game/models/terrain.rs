@@ -46,6 +46,7 @@ pub enum GroundProfile {
     Amoeba = 22,
     /// Xenomorph Prime: dark volcanic-chitin basin ringed by jagged alien ridges.
     XenoPrime = 23,
+    Devonian = 24,
 }
 
 #[cfg(not(test))]
@@ -106,6 +107,7 @@ fn natural_ceiling() -> f32 {
         p if p == GroundProfile::Lab as u8 => lab::MAX_HEIGHT,
         p if p == GroundProfile::Normandy as u8 => normandy::MAX_HEIGHT,
         p if p == GroundProfile::WaterLab as u8 => water_lab::MAX_HEIGHT,
+        p if p == GroundProfile::Devonian as u8 => super::devonian::MAX_HEIGHT,
         p if p == GroundProfile::Desert as u8 => desert::MAX_HEIGHT,
         p if p == GroundProfile::Planet as u8 => planet::MAX_HEIGHT,
         p if p == GroundProfile::HiveWorld as u8 => starship::ALTITUDE + 0.1,
@@ -171,6 +173,7 @@ pub fn natural_height(x: f32, z: f32) -> f32 {
         p if p == GroundProfile::Lab as u8 => lab::height(x, z),
         p if p == GroundProfile::Normandy as u8 => normandy::height(x, z),
         p if p == GroundProfile::WaterLab as u8 => water_lab::height(x, z),
+        p if p == GroundProfile::Devonian as u8 => super::devonian::height(x, z),
         p if p == GroundProfile::Desert as u8 => desert::height(x, z),
         p if p == GroundProfile::Planet as u8 => planet::height(x, z),
         p if p == GroundProfile::HiveWorld as u8 => hive_world::floor(x, z),

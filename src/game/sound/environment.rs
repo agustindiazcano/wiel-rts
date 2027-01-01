@@ -75,6 +75,7 @@ pub(super) fn underwater(game: &Game, listener: Vec3) -> bool {
             let surface = sea.surface(xz).x;
             listener.y < surface && terrain_height(xz.x, xz.y) < surface
         }),
+        MapId::Devonian => listener.y < 0.0,
         MapId::Chimera => listener.y < 0.0 && chimera::lake(xz) < 0.0,
         MapId::Amoeba => listener.y < 0.0 && !crate::game::models::amoeba::in_nest(listener) && crate::game::models::amoeba::lake_dist(xz.x, xz.y) < 1.0,
         MapId::Custom => custom::wet() && listener.y < 0.0 && terrain_height(xz.x, xz.y) < 0.0,

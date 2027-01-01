@@ -885,6 +885,7 @@ fn sea_scatter(map: MapId) -> Option<[f32; 3]> {
         // Alien mineral sea.
         MapId::HiveWorld | MapId::Chimera | MapId::Terraformation => Some([0.022, 0.095, 0.088]),
         MapId::Amoeba => Some([0.010, 0.046, 0.046]),
+        MapId::Devonian => Some([0.019, 0.052, 0.075]),
         _ => None,
     }
 }
