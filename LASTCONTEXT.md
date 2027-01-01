@@ -3,11 +3,31 @@
 > **Last updated**: 2027-01-01
 > **Archived history**: Full log through 2026-12-31 (1,223 lines) archived in [docs/LASTCONTEXT_2026-12-31.md](docs/LASTCONTEXT_2026-12-31.md).
 
+## Texture point of truth + local-water sync (2027-01-01)
+
+Merged PR #186 (`docs/texture-design-point-of-truth`): [TEXTURE_DESIGN.md](docs/TEXTURE_DESIGN.md) as single point of truth (rendering facts, ground system, image pipeline, master index, water systems, plan P0–P12 with tiers) plus registered research inputs (visual-sota 00–05, Spanish vegetation drafts, 03/04 SOTA specs). Follow-up PR bundles the whole local tree: local water bodies in custom maps (editor tools, body file format, swimming/diving, boats, underwater fog and audio, refraction tours, `local-water-optics` feature) and civilian rig prototypes in `3d-models/civilian/rigged/`.
+
 ## Devonian Reef (2027-01-01)
 
 Choose DEVONIAN REEF from PLAY or pass `devonian` at launch. The original Dunkleosteus model has an articulated tail, fins and jaw. The map is a free-swim survey of the Coral Shelf, Crinoid Garden and Ammonoid Channel. The game supplies the scene and animal animation. Wiel Engine supplies the water surface, absorption, caustics and fog.
 
 The [sandbox tour](sandbox/devonian_tour.txt) exercises swimming, vertical limits, survey completion, both graphics modes and returning from EARTH OUTPOST. The focused controls and survey tests passed. GitHub Actions runs the game test shards on the pull request.
+
+## Water optics and current-frame refraction
+
+Wiel Engine PR #82 passed the workspace tests and both WebAssembly checks, then merged as `a626125`. Local engine `main` was fast-forwarded to that merge. Local game `main` was fast-forwarded to `131cece` and the working changes were reapplied. The engine tag and the game's published pin remain `v0.1.33`.
+
+The local Wiel Engine checkout adds six optical palettes and per-body selection. High and Ultra resolve refraction against the current opaque HDR frame. Each color texel must pass the full-resolution opaque depth test against the surface tangent plane. The opaque pass attenuates illumination for the sun path and the water pass attenuates the camera path. Toaster and Photoreal Classic use the palette with the blend path. The first-person underwater view still uses the existing map fog.
+
+The game integration is enabled with `--features local-water-optics` and the `../engine-test` Cargo patch. The published dependency stays on `v0.1.33`. The [refraction tour](sandbox/water_refraction_tour.txt) uses the saved lakes from [the local-water tour](sandbox/local_water_tour.txt) and captures the shoreline, hull and camera at three heights around the waterline.
+
+On Intel UHD 620 (Vulkan, 960×540), both tours passed. The lakes reloaded at 9 m and 6.5 m, and the point at (0, −0.5, 22) stayed dry. The hull and shoreline were checked in High with refraction on and off, the shore in Ultra and with FFT disabled, and the hull and lakes in Toaster and Photoreal Classic. OPEN SEA matched the previous Photoreal Classic capture exactly. Toaster differed by two pixels and High by seven, at most one 8-bit color step. The game all-targets check passed with the local patch and the published pin. The iter build and all four saved-map folder tests passed. Captures and logs are in `target/water-rendering/`. The GitHub workflow has no manual dispatch. No refraction timings were recorded.
+
+## Local water in custom maps
+
+The editor saves water bodies with a center, radius, world elevation and color. Each is editable and undoable. The global sea can be disabled independently, and underwater fog, audio, swimming and oxygen sample local water. The engine follow-up for current-frame refraction, per-body optical parameters and interactive wakes is described in [Water rendering and interaction](docs/WATER_RENDERING.md).
+
+The local all-targets check and iter build passed. The [sandbox tour](sandbox/local_water_tour.txt) verified lakes at 9 m and 6.5 m, with undo and redo, save and reload, and a dry point below zero. The first-person captures show oxygen dropping under water and recovering at the surface. Both Toaster and Photoreal drew the lakes. The full GitHub Actions suite awaits a remote branch.
 
 ## Vegetation research
 
