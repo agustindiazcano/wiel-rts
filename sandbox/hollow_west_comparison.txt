@@ -1,0 +1,60 @@
+# HOLLOW STATION west service corridor comparison. Run at 1280x720.
+# Use --headless --novsync --gpu-timing and an empty --maps directory.
+map hollow
+gfx high
+tod night
+fixeddt 0.016
+god on
+hud off
+cam fps
+cam lens 66 0.08
+tp -25.5 27
+look 3.14159 -0.01
+frames 12
+cam pose -25.65 1.57 29.1 -25.36 1.6 15.8
+frames 18
+screenshot sandbox/out/hollow_west/01-west-dark.png
+light off
+frames 6
+screenshot sandbox/out/hollow_west/09-west-dark-ambient.png
+stats
+hollow info
+hollow stage 1
+frames 64
+screenshot sandbox/out/hollow_west/10-west-powered-ambient.png
+light on
+frames 6
+screenshot sandbox/out/hollow_west/02-west-powered.png
+stats
+hollow info
+bench 2 sandbox/out/hollow_west/west-powered.csv
+frames 2
+cam pose -24.05 1.75 15.9 -25.85 1.5 27
+frames 10
+screenshot sandbox/out/hollow_west/03-west-reverse.png
+hollow stage 2
+frames 20
+screenshot sandbox/out/hollow_west/04-west-open.png
+hollow info
+cam free
+cam fps
+cam lens 66 0.08
+tp -25.4 27.2
+look 3.14159 -0.04
+frames 18
+screenshot sandbox/out/hollow_west/05-west-fps.png
+cam shoulder
+cam lens 66 0.08
+look 3.14159 -0.04
+frames 18
+screenshot sandbox/out/hollow_west/06-west-shoulder.png
+hollow stage 3
+cam pose -25.65 1.57 29.1 -25.36 1.6 15.8
+frames 42
+screenshot sandbox/out/hollow_west/07-west-escape.png
+hollow info
+tp 0 -25.2
+cam pose 0.9 1.6 -21.1 -0.25 1.8 -32.3
+frames 14
+screenshot sandbox/out/hollow_west/08-dig.png
+quit

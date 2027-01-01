@@ -652,7 +652,17 @@ impl Graphics {
             renderer.set_quality(Quality { cache_mode: self.quality.cache_mode, ..Quality::default() });
             return GraphicsMode::Photoreal;
         }
-        renderer.set_quality(self.quality);
+        let mut scene_quality = self.quality;
+        if map == MapId::Hollow {
+            // Enclosed lighting uses fixed exposure. Local fixture halos replace full-screen bloom.
+            scene_quality.auto_exposure = false;
+            scene_quality.exposure *= 0.93;
+            scene_quality.local_probes = false;
+            scene_quality.bloom_levels = 0;
+            // The post pass needs a real bloom texture for film halation.
+            scene_quality.halation = 0.0;
+        }
+        renderer.set_quality(scene_quality);
         self.budget = renderer.memory_budget();
         self.mode()
     }
