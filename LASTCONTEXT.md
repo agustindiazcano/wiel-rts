@@ -3,6 +3,10 @@
 > **Last updated**: 2027-01-01
 > **Archived history**: Full log through 2026-12-31 (1,223 lines) archived in [docs/LASTCONTEXT_2026-12-31.md](docs/LASTCONTEXT_2026-12-31.md).
 
+## Gameplay expansion idea backlog (2027-01-01)
+
+Reviewed the game source at `fb1f08c` and recorded proposed vehicles, equipment, controls, functional structures, placeable buildings and environment loops in [GAMEPLAY_COMBAT_BACKLOG.md](docs/GAMEPLAY_COMBAT_BACKLOG.md) and [GAMEPLAY_STRUCTURES_BACKLOG.md](docs/GAMEPLAY_STRUCTURES_BACKLOG.md). The documents distinguish existing mounts, rocket batteries, construction roles and town building plans from new functionality. P1 candidates are recommendations; no runtime changes, builds or gameplay results are claimed by this documentation-only update. See PENDING.md for triage.
+
 ## Texture point of truth + local-water sync (2027-01-01)
 
 Merged PR #186 (`docs/texture-design-point-of-truth`): [TEXTURE_DESIGN.md](docs/TEXTURE_DESIGN.md) as single point of truth (rendering facts, ground system, image pipeline, master index, water systems, plan P0–P12 with tiers) plus registered research inputs (visual-sota 00–05, Spanish vegetation drafts, 03/04 SOTA specs). Follow-up PR bundles the whole local tree: local water bodies in custom maps (editor tools, body file format, swimming/diving, boats, underwater fog and audio, refraction tours, `local-water-optics` feature) and civilian rig prototypes in `3d-models/civilian/rigged/`.
