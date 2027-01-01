@@ -1,0 +1,20 @@
+# Orca ADE project configuration for wiel-rts
+# Docs: https://www.orca.dev
+#
+# Notes for multi-agent Rust development (Antigravity + Codex):
+# - Each Orca workspace creates its own isolated Git worktree and branch so
+#   Antigravity and Codex never overwrite each other's files on disk.
+# - `target/` is intentionally NOT shared across worktrees: Cargo locks
+#   `target/` during builds and Windows locks `wiel_rts.exe` while running,
+#   and saved maps live inside the primary checkout's `target/`.
+
+scripts:
+  setup: |
+    git status --short --branch
+
+setupAgentStartupPolicy: start-immediately
+
+defaultTabs:
+  - title: Agent
+  - title: Shell
+    command: git status --short --branch
