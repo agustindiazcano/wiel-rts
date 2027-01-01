@@ -26,6 +26,9 @@
 
 - [x] Rig both source civilians and export in-place Idle, Walk, and Run loops. Keep the prototypes in `3d-models/civilian/rigged/`.
 - [x] Add the civilian rigs to the map editor and save player or enemy ownership for human units. See [the sandbox tour](sandbox/civilian_players_tour.txt).
+- [x] Capture a walking Rex with jaw movement and a walking marine aiming and firing. See [the capture script](sandbox/animation_demos.py).
+- [x] Capture a visual stand-to-prone comparison using the marine's existing poses. Video-to-rig conversion remains pending.
+- [ ] Implement and validate [the video-to-animation pilot](docs/VIDEO_MOTION_PIPELINE_PROMPT.md).
 
 ## Performance on shared memory (2026-12-31)
 

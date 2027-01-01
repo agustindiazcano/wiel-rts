@@ -27,6 +27,12 @@ Both local source models have 15-joint GLB rigs with in-place Idle, Walk, and Ru
 
 The headless editor rendered both assets and saved a test map with one civilian on each side. Reopening the map restored both sides, and Enter transferred direct control to the friendly civilian. The player then moved her with the normal movement input. The local Wiel 3D Studio README documents GLB validation, asset editing, and motion export. Video capture remains pending in [the animation plan](docs/ANIMATION_AND_MODELS_PLAN.md).
 
+## Runtime animation demos
+
+[The sandbox generator](sandbox/animation_demos.py) captures two 720p clips at 24 fps with seed 0. The Rex walks while its jaw opens and closes in the creature shader. The marine keeps walking while the aim transitions and two firing bursts play through the player animation system. The reference clips are under `sandbox/out/animation_demos/`. Both demos use existing in-game rigs and animation systems.
+
+The `stand-to-prone` scene adds a four-second marine clip based on the broad pose changes visible in the supplied Short's preview stills. It plays standing, crouched, and prone poses through the game and generates `soldier-stand-to-prone.mp4`. The clip uses the existing runtime transitions and does not extract joint motion from the reference.
+
 ## P5 crowd concurrency
 
 No adaptive policy retained. The short fixed sweep favored one thread for total frame pacing. Four threads finished the range kernel faster. The sustained controller trial did not isolate a repeatable whole-frame gain. The shipped worker policy stays unchanged.
