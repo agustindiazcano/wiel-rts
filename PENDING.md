@@ -3,6 +3,14 @@
 > **Rule**: Read this file at the start of each session and update it when completing or adding tasks. Engine matters go in the `PENDING.md` of `wiel-engine`.
 > **Master Execution Plan**: See [docs/EXECUTION_PLAN.md](docs/EXECUTION_PLAN.md) for the sequenced multi-sprint roadmap covering every priority below.
 
+## Gameplay expansion candidates (2027-01-01)
+
+Proposed, not implemented. See [vehicles, equipment and controls](docs/GAMEPLAY_COMBAT_BACKLOG.md) and [functional buildings, locations and interactions](docs/GAMEPLAY_STRUCTURES_BACKLOG.md) for stable IDs, priorities, dependencies and acceptance criteria.
+
+- [ ] Review P1 candidates and choose the next small playable slice: V01/G01 (armed utility vehicle and manual mount control), V02/W05 (remote scout/probe), V03 (mobile rocket-support truck).
+- [ ] Review building slices B01/B02 (repair and supply), C01 (parking garage), C02 (logistics center), C07/E01/E02 (local power and doors), C14/B09 (containment wing and airlock), B11/E04 (extraction).
+- [ ] Promote only chosen candidates into the sequenced execution plan, with measured baseline, scope and CI evidence. Other entries remain proposals.
+
 ## Devonian Reef (2027-01-01)
 
 - [x] Add an explorable underwater map with animated Dunkleosteus swimming, three survey sites, schools of fish, ammonoids, trilobites and crinoids.
