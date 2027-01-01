@@ -558,3 +558,8 @@
 ## Leo Ridge experiment (2026-12-28)
 - [ ] Playtest the long zoom with a physical mouse. Compare plume overdraw on integrated and dedicated GPUs, including ULTRA and OVERDRIVE. A true local smoke volume would require an engine rendering feature.
 - [x] Add LEO RIDGE to the map menu, script the convoy, fit cargo racks, check the scoped shot and compare TOASTER and HIGH on the UHD 620.
+
+## Hollow Station visuals (2027-01-01)
+
+- [x] Integrate the West Hall service corridor pilot and its station lighting. See [the comparison procedure](docs/HOLLOW_VISUAL.md).
+- [ ] Play the full mission with the new lighting and review West Hall before extending the architecture to other rooms.

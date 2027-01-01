@@ -9,8 +9,10 @@ use glam::{Quat, Vec2, Vec3};
 use wiel_engine::mesh::builder::*;
 use wiel_engine::types::*;
 
+mod west;
+
 use super::lettering::text;
-use crate::game::world::hollow::{walls, Gate, Piece, Room, Style, ARCH, CORE, DOOR, DOOR_H, ROOMS, THICK, VENTS, WAYS};
+use crate::game::world::hollow::{walls, Gate, Piece, Room, Style, ARCH, CORE, DOOR, DOOR_H, ROOMS, THICK, VENTS, WAYS, WEST_HALL};
 
 const DARK: Rgb = [0.030, 0.034, 0.040];
 const STEEL: Rgb = [0.150, 0.160, 0.170];
@@ -37,7 +39,9 @@ fn flat(p: Vec2, y: f32) -> Vec3 {
 
 pub fn floor() -> MeshData {
     let mut b = MeshBuilder::new(MAT_GUNMETAL);
-    for (k, r) in ROOMS.iter().enumerate() {
+    for (k, room) in ROOMS.iter().enumerate() {
+        let remainder = (k == WEST_HALL).then(|| west::original_section(room));
+        let r = remainder.as_ref().unwrap_or(room);
         if r.style == Style::Dig {
             dig_floor(&mut b, r);
             continue;
@@ -68,6 +72,7 @@ pub fn floor() -> MeshData {
             hazard_edge(&mut b, r);
         }
     }
+    west::floor(&mut b);
     // Thresholds of the doors
     for w in &WAYS {
         let dig = w.gate == Gate::Arch && w.at.y < -20.0;
@@ -247,9 +252,21 @@ pub fn shell() -> MeshData {
     let mut b = MeshBuilder::new(MAT_PAINT);
     for (k, r) in ROOMS.iter().enumerate().filter(|(_, r)| r.style != Style::Dig) {
         for (i, p) in walls(r).iter().enumerate() {
-            wall(&mut b, r, p, (k * 16 + i) as i32);
+            let seed = (k * 16 + i) as i32;
+            if k != WEST_HALL || p.from > 0.0 || p.a.x != p.b.x || p.b.y <= west::START {
+                wall(&mut b, r, p, seed);
+                continue;
+            }
+            if p.a.y < west::START {
+                let end = Vec2::new(p.a.x, west::START);
+                wall(&mut b, r, &Piece { b: end, ..*p }, seed);
+                west::wall(&mut b, r, &Piece { a: end, ..*p });
+            } else {
+                west::wall(&mut b, r, p);
+            }
         }
     }
+    west::wall_fixtures(&mut b);
     // The name of the place that each door leads to, on both sides
     for w in &WAYS {
         let out = if w.along_x { Vec2::Y } else { Vec2::X };
@@ -309,7 +326,9 @@ fn vent(b: &mut MeshBuilder, r: &Room, p: Vec2) {
 
 pub fn ceiling() -> MeshData {
     let mut b = MeshBuilder::new(MAT_PAINT);
-    for (k, r) in ROOMS.iter().enumerate().filter(|(_, r)| r.style != Style::Dig) {
+    for (k, room) in ROOMS.iter().enumerate().filter(|(_, room)| room.style != Style::Dig) {
+        let remainder = (k == WEST_HALL).then(|| west::original_section(room));
+        let r = remainder.as_ref().unwrap_or(room);
         let size = r.max - r.min;
         let (base, _) = paint(r.style);
         b.mat(MAT_PLAIN);
@@ -358,6 +377,7 @@ pub fn ceiling() -> MeshData {
             b.tube(&path, 0.022, 0.022, 5, DARK);
         }
     }
+    west::ceiling(&mut b, &ROOMS[WEST_HALL]);
     b.finish_raw()
 }
 

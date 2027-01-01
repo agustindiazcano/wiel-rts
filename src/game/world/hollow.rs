@@ -8,7 +8,7 @@ use wiel_engine::math::Aabb;
 
 use super::city::push_raw;
 use super::refinery::Set;
-use super::{Siren, SirenKind, World};
+use super::World;
 use crate::game::barriers::{Opening, OpeningState};
 use crate::game::ids::{MapId, MeshId};
 
@@ -60,6 +60,7 @@ const fn room(name: &'static str, x: (f32, f32), z: (f32, f32), h: f32, style: S
 
 pub const WATCH: usize = 0;
 pub const LIFT: usize = 4;
+pub const WEST_HALL: usize = 5;
 pub const TUNNEL: usize = 13;
 pub const HOLLOW: usize = 14;
 
@@ -205,20 +206,63 @@ pub const QUARANTINE_SWITCH: (Vec2, f32) = (Vec2::new(-13.5, -6.9), 0.0);
 /// Pedestal of what the company dug up.
 pub const CORE: Vec2 = Vec2::new(0.0, -43.0);
 
-/// Lamps of the ceilings: place, room, and whether they are the red ones that need no power.
-pub fn lamps() -> impl Iterator<Item = (Vec3, usize, bool)> {
-    ROOMS.iter().enumerate().filter(|(_, r)| r.style != Style::Dig).flat_map(|(k, r)| {
-        let size = r.max - r.min;
-        let n = (size / 7.0).round().max(Vec2::ONE);
-        (0..n.x as i32 * n.y as i32).map(move |i| {
-            let (u, v) = ((i % n.x as i32) as f32 + 0.5, (i / n.x as i32) as f32 + 0.5);
-            let p = r.min + size * Vec2::new(u, v) / n;
-            (Vec3::new(p.x, r.h - 0.12, p.y), k, i % 3 == 1 || n.x * n.y < 2.0)
-        })
-    })
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum LampKind {
+    Industrial,
+    Emergency,
 }
 
-/// Lights of the dig that nothing turns off.
+#[derive(Clone, Copy)]
+pub struct Lamp {
+    pub pos: Vec3,
+    pub room: usize,
+    pub kind: LampKind,
+    pub failed: bool,
+}
+
+fn west_lamps() -> impl Iterator<Item = Lamp> {
+    use LampKind::{Emergency, Industrial};
+    [
+        (-25.90, 3.19, 28.35, Industrial, false),
+        (-25.73, 3.19, 23.45, Industrial, true),
+        (-25.14, 3.19, 16.00, Industrial, false),
+        (-25.85, 3.19,  8.35, Industrial, false),
+        (-25.18, 3.19, -2.40, Industrial, false),
+        (-27.61, 2.27, 25.75, Emergency, false),
+        (-23.40, 2.66, 20.10, Emergency, false),
+        (-27.61, 2.33, 12.15, Emergency, false),
+        (-23.40, 2.61,  3.12, Emergency, false),
+        (-27.61, 2.27, -5.84, Emergency, false),
+    ].into_iter().map(|(x, y, z, kind, failed)| Lamp { pos: Vec3::new(x, y, z), room: WEST_HALL, kind, failed })
+}
+
+pub fn lamps() -> impl Iterator<Item = Lamp> {
+    ROOMS.iter().enumerate().filter(|(k, r)| *k != WEST_HALL && r.style != Style::Dig).flat_map(|(room, r)| {
+        let size = r.max - r.min;
+        let n = (size / 10.0).round().max(Vec2::ONE);
+        (0..n.x as i32 * n.y as i32).map(move |i| {
+            let offset = ((room as i32 * 5 + i * 7) % 9 - 4) as f32 * 0.045;
+            let u = (i % n.x as i32) as f32 + 0.5 + offset;
+            let v = (i / n.x as i32) as f32 + 0.5 - offset;
+            let p = r.min + size * Vec2::new(u, v) / n;
+            let emergency = (i + room as i32) % 3 == 0;
+            Lamp {
+                pos: Vec3::new(p.x, r.h - 0.22, p.y),
+                room,
+                kind: if emergency { LampKind::Emergency } else { LampKind::Industrial },
+                failed: !emergency && (i + room as i32 * 3) % 11 == 4,
+            }
+        })
+    }).chain(west_lamps())
+}
+
+/// Steam outlets in the service run, shared by the modeled hardware and the plume.
+pub const SERVICE_OUTLETS: [(Vec3, Vec3); 2] = [
+    (Vec3::new(-26.66, 2.62, 16.92), Vec3::new(0.42, -0.85, 0.28)),
+    (Vec3::new(-23.76, 2.77, 27.02), Vec3::new(-0.62, -0.69, -0.20)),
+];
+
+/// The resin and the core faintly glow.
 pub const GLOWS: [(Vec3, [f32; 3]); 9] = [
     (Vec3::new(-3.4, 1.2, -25.0), [0.35, 1.0, 0.45]),
     (Vec3::new(3.6, 2.4, -31.0), [0.35, 1.0, 0.45]),
@@ -379,10 +423,6 @@ pub(super) fn generate() -> World {
         let mut door = Opening::scifi_door(w.point(), if w.along_x { 0.0 } else { FRAC_PI_2 });
         door.state = if w.gate == Gate::Hand { OpeningState::Closed } else { OpeningState::Locked };
         world.barriers.push(door);
-    }
-    for (x, z) in [(0.0f32, 33.5f32), (25.5, 20.0), (-25.5, 10.0), (0.0, -10.5), (-13.5, 21.5), (9.5, 2.0)] {
-        let h = ROOMS[room_at(Vec2::new(x, z)).expect("inside")].h;
-        world.sirens.push(Siren { pos: Vec3::new(x, h - 0.35, z), rot: Quat::IDENTITY, kind: SirenKind::Red, phase: (x + z).abs().fract() + x * 0.01 });
     }
     world
 }

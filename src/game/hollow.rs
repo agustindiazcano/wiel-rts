@@ -37,6 +37,72 @@ pub enum Stage {
 
 /// Seconds to reach the lift.
 const COUNTDOWN: f32 = 110.0;
+fn lamp_output(lamp: hollow::Lamp, index: usize, stage: Stage, stage_time: f32, time: f32) -> ([f32; 3], f32, f32) {
+    use hollow::LampKind::{Emergency, Industrial};
+
+    let phase = index as f32 * 0.73;
+    let alarm = stage >= Stage::Escape;
+    match lamp.kind {
+        Emergency => {
+            let breath = 0.22 + 0.12 * (time * 1.15 + phase).sin().max(0.0);
+            let dip = if ((time * 3.7 + phase * 2.1).sin() + (time * 11.3 + phase).sin()) > 1.84 { 0.25 } else { 1.0 };
+            let pulse = if alarm { 0.34 + 0.42 * (time * 4.1 + phase).sin().max(0.0).powi(2) } else if stage == Stage::Dark { breath * dip } else if stage == Stage::Open { 0.12 } else { 0.07 };
+            ([1.0, 0.085, 0.025], pulse, 2.65)
+        }
+        Industrial => {
+            let glow = if stage == Stage::Dark { if lamp.room == WATCH { 0.10 } else { 0.0 } }
+                else if alarm { if index % 3 == 0 { 0.22 } else { 0.0 } }
+                else if stage == Stage::Open { 0.56 } else { 0.68 * (6.0 * (stage_time - 0.065 * (index % 8) as f32)).clamp(0.0, 1.0) };
+            let erratic = lamp.failed || index % 4 == 1;
+            let fault = if erratic {
+                let spark = (time * 19.1 + phase).sin() + (time * 6.7 + phase).sin();
+                if lamp.failed {
+                    if spark > 1.54 { 0.28 } else { 0.005 }
+                } else if spark > 1.72 {
+                    0.15
+                } else {
+                    1.0
+                }
+            } else {
+                1.0
+            };
+            let color = if stage == Stage::Open { [0.52, 0.78, 0.96] } else { [0.64, 0.80, 0.96] };
+            (color, glow * fault, if lamp.room == hollow::WEST_HALL { 4.2 } else { 4.6 })
+        }
+    }
+}
+fn draw_steam(r: &mut Renderer, eye: Vec3, time: f32, stage: Stage, lit: &[bool; ROOMS.len()]) {
+    use wiel_engine::types::Sprite;
+
+    if lit[hollow::WEST_HALL] {
+        for (i, (vent, flow)) in hollow::SERVICE_OUTLETS.into_iter().enumerate() {
+            if eye.distance_squared(vent) > 23.0 * 23.0 {
+                continue;
+            }
+            let cycle = (time * (0.44 + 0.14 * i as f32) + i as f32 * 0.61).fract();
+            let pulse = (cycle * 0.9 + 0.1).sin().powi(2);
+            let pressure = match stage {
+                Stage::Dark => 0.42,
+                Stage::Powered => if i == 0 { 1.0 } else { 0.56 },
+                Stage::Open => 0.83,
+                _ => 1.16,
+            };
+            for k in 0..6 {
+                let age = (time * (0.79 + 0.16 * i as f32) + k as f32 / 6.0).fract();
+                let curl = Vec3::new(0.0, (age * 5.0 + i as f32).sin() * 0.11, (age * 5.5 + k as f32).sin() * 0.21) * age;
+                let at = vent + flow * (0.09 + age * 1.57) + curl + Vec3::Y * age * age * 0.41;
+                let opacity = (1.0 - age).powi(2) * pressure * (0.42 + 0.58 * pulse);
+                r.submit_sprite(Sprite {
+                    pos: at.to_array(), size: 0.10 + age * 0.50,
+                    color: [196, 209, 212, (opacity * 120.0) as u8],
+                    turn: k as f32 * 1.68 + i as f32,
+                    heat: 0.0, erosion: 0.12 + 0.39 * age,
+                });
+            }
+        }
+    }
+}
+
 /// Seconds of work at a panel, and how close to stand.
 const WORK: f32 = 2.4;
 const REACH: f32 = 2.1;
@@ -426,84 +492,73 @@ impl Game {
     }
 
     pub(super) fn render_hollow(&self, r: &mut Renderer) {
+        use hollow::{LampKind, WEST_HALL};
+        use wiel_engine::lights::SpotLight;
+        use wiel_engine::types::Sprite;
+
         if !self.hollow.on {
             return;
         }
         let (h, time) = (&self.hollow, self.elapsed);
-        let dark = h.stage == Stage::Dark;
-        let alarm = h.stage == Stage::Escape;
-        for (k, (at, room, red)) in hollow::lamps().enumerate() {
-            let noise = ((time * 13.0 + k as f32 * 7.7).sin() * (time * 5.1 + k as f32).sin() + 1.0) * 0.5;
-            let broken = k % 6 == 4;
-            // It takes a moment for all the lamps to come on.
-            let warm = if h.stage == Stage::Powered { ((h.t - 0.12 * (k % 9) as f32) * 3.0).clamp(0.0, 1.0) } else { 1.0 };
-            let (color, power) = if room == WATCH && dark {
-                ([1.0, 0.72, 0.42], if noise > 0.12 { 0.22 } else { 0.07 })
-            } else if dark {
-                ([1.0, 0.10, 0.05], if red { 0.32 } else { 0.0 })
-            } else if alarm && red {
-                ([1.0, 0.09, 0.05], 0.14 + 0.46 * (time * 4.0 + at.x * 0.1).sin().max(0.0))
-            } else if alarm {
-                ([1.0, 0.80, 0.62], if noise > 0.35 { 0.15 } else { 0.02 })
-            } else {
-                ([0.82, 0.93, 1.0], warm * if broken { if noise > 0.45 { 0.26 } else { 0.02 } } else { 0.30 })
-            };
-            let glow = (power * 3.0).min(1.0);
-            let tint = [color[0] * (0.08 + glow), color[1] * (0.08 + glow), color[2] * (0.08 + glow), 1.0 + 1.6 * glow];
-            let along = if ROOMS[room].max.x - ROOMS[room].min.x > ROOMS[room].max.y - ROOMS[room].min.y { Vec3::new(1.7, 0.09, 0.26) } else { Vec3::new(0.26, 0.09, 1.7) };
-            let m = Mat4::from_scale_rotation_translation(along, Quat::IDENTITY, at - Vec3::Y * 0.22);
-            // They go away with the ceiling they hang from, but their light stays.
-            if !self.world.roof_hidden {
-                r.submit(MeshId::Box, InstanceRaw::new(m, tint), at, 1.0);
+        let eye = r.camera_pos();
+        let advanced = r.is_advanced();
+        for (k, lamp) in hollow::lamps().enumerate() {
+            let (at, room) = (lamp.pos, lamp.room);
+            if eye.distance_squared(at) > 48.0 * 48.0 {
+                continue;
             }
-            if h.lit[room] && power > 0.01 {
-                let ltc_on = r.is_advanced() && r.quality().area_lights;
-                // Keep classic point-light parity in TOASTER/CLASSIC; split energy with LTC ceiling tube in advanced presets.
-                r.push_point_light(at - Vec3::Y * 0.7, 7.5 + ROOMS[room].h, color, (if ltc_on { 2.0 } else { 3.4 }) * power);
-                if ltc_on {
-                    let along_x = ROOMS[room].max.x - ROOMS[room].min.x > ROOMS[room].max.y - ROOMS[room].min.y;
-                    r.push_area_light(wiel_engine::lights::AreaLight {
-                        center: at - Vec3::Y * 0.28,
-                        right: if along_x { Vec3::X } else { Vec3::Z },
-                        up: if along_x { Vec3::Z } else { Vec3::NEG_X },
-                        half_size: [0.85, 0.13],
-                        color,
-                        intensity: 4.2 * power,
-                        radius: 8.0 + ROOMS[room].h,
-                        two_sided: false,
+            let red = lamp.kind == LampKind::Emergency;
+            let west = room == WEST_HALL;
+            let (color, power, radius) = lamp_output(lamp, k, h.stage, h.t, time);
+            let slim = if red { 0.32 } else { 1.05 };
+            let runs_x = ROOMS[room].max.x - ROOMS[room].min.x > ROOMS[room].max.y - ROOMS[room].min.y;
+            let size = if runs_x || west && red { Vec3::new(slim, 0.065, 0.23) } else { Vec3::new(0.23, 0.065, slim) };
+            if !self.world.roof_hidden || west && red {
+                let glass = Mat4::from_scale_rotation_translation(size, Quat::IDENTITY, at);
+                let brightness = (power * if red { 2.3 } else { 0.90 }).clamp(0.0, 1.0);
+                let tint = [color[0] * (0.10 + brightness), color[1] * (0.10 + brightness), color[2] * (0.10 + brightness), 1.0 + 2.6 * brightness];
+                r.submit(MeshId::Box, InstanceRaw::new(glass, tint), at, 0.65);
+                if power > 0.02 && h.lit[room] && eye.distance_squared(at) < 22.0 * 22.0 {
+                    let halo = at + if red && west { Vec3::new((at.x + 25.5).signum() * -0.045, -0.035, 0.0) } else { Vec3::NEG_Y * 0.065 };
+                    r.submit_sprite(Sprite {
+                        pos: halo.to_array(),
+                        size: if red { 0.31 } else { 0.42 },
+                        color: [(color[0] * 255.0) as u8, (color[1] * 255.0) as u8, (color[2] * 255.0) as u8, (28.0 * brightness) as u8],
+                        turn: 0.0, heat: -0.65, erosion: 0.05,
                     });
                 }
             }
-        }
-        // The soldier in front of the view is not a black shape: the lamps of their suit.
-        if self.player.behind {
-            r.push_point_light(self.camera.eye_position() + Vec3::Y * 0.3, 4.2, [0.62, 0.80, 0.95], 0.50);
-        }
-        if r.is_advanced() && r.quality().local_probes {
-            use wiel_engine::gi::EnvProbe;
-            for (i, room) in ROOMS.iter().enumerate() {
-                if !h.lit[i] {
-                    continue;
-                }
-                let mid = (room.min + room.max) * 0.5;
-                let span = (room.max - room.min).length() * 0.65;
-                r.push_env_probe(EnvProbe {
-                    pos: Vec3::new(mid.x, room.h * 0.55, mid.y),
-                    radius: span.clamp(8.0, 26.0),
-                    sky_color: [0.09, 0.13, 0.16],
-                    ground_color: [0.04, 0.045, 0.05],
-                    accent_color: [0.22, 0.36, 0.44],
-                    accent_dir: Vec3::Z,
-                    indoor: 1.0,
+            if !h.lit[room] || power < 0.02 {
+                continue;
+            }
+            let origin = at - Vec3::Y * 0.15;
+            if red && advanced {
+                let inward = if west { -(at.x + 25.5).signum() } else { 0.0 };
+                r.push_spotlight(SpotLight {
+                    pos: origin, dir: Vec3::new(inward * 0.74, -1.0, 0.18),
+                    range: radius, inner_cos: 0.81, outer_cos: 0.43, color, intensity: power * 1.4, volumetric: 0.0,
                 });
+            } else if advanced {
+                r.push_spotlight(SpotLight {
+                    pos: origin, dir: Vec3::new(if west { (at.x + 25.5) * -0.5 } else { 0.0 }, -1.0, 0.08),
+                    range: radius, inner_cos: 0.80, outer_cos: 0.44, color, intensity: power,
+                    volumetric: if west && (at.z - 16.0).abs() < 0.1 { 0.63 } else { 0.0 },
+                });
+                // The small diffuse component represents bounce inside the fixture recess.
+                r.push_point_light(origin, 2.55, color, power * 0.17);
+            } else {
+                r.push_point_light(origin, radius, color, power * if red { 1.0 } else { 0.72 });
             }
         }
-        let (tunnel, chamber, burrow) = (hollow::TUNNEL, hollow::HOLLOW, ROOMS.len() - 1);
         for (at, color) in GLOWS {
             let taken = at.x == CORE.x && at.z == CORE.y && h.stage >= Stage::Escape;
-            if !taken && (h.lit[tunnel] || h.lit[chamber] || h.lit[burrow]) {
-                r.push_point_light(at, 9.0, color, 2.6 + 0.5 * (time * 1.3 + at.x).sin());
+            let room = hollow::room_at(Vec2::new(at.x, at.z));
+            if !taken && room.is_some_and(|room| h.lit[room]) {
+                r.push_point_light(at, 5.8, color, 0.85 + 0.16 * (time * 1.3 + at.x).sin());
             }
+        }
+        if !self.camera.is_command() && !self.world.roof_hidden {
+            draw_steam(r, eye, time, h.stage, &h.lit);
         }
         if h.stage < Stage::Escape {
             let at = Vec3::new(CORE.x, 1.42 + 0.04 * (time * 1.4).sin(), CORE.y);

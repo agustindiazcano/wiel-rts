@@ -52,3 +52,7 @@ The highest tested dispersed population was 2,000 active hostiles. All three sho
 - Combat & AI: [docs/TACTICS.md](docs/TACTICS.md), [docs/ENEMIES.md](docs/ENEMIES.md), [docs/AI_TRAINING_PLAN.md](docs/AI_TRAINING_PLAN.md)
 - Physics, vehicles & graphics: [docs/PHYSICS.md](docs/PHYSICS.md), [docs/VEHICLE_DAMAGE.md](docs/VEHICLE_DAMAGE.md), [docs/GRAPHICS.md](docs/GRAPHICS.md), [docs/GRAPHICS_ROADMAP.md](docs/GRAPHICS_ROADMAP.md)
 - Editor & studio: [docs/MAP_AGENT.md](docs/MAP_AGENT.md), [docs/AGENT_3D_STUDIO_PLAN.md](docs/AGENT_3D_STUDIO_PLAN.md)
+
+## West Hall visual pilot (2027-01-01)
+
+West Hall uses the original room plan with layered corridor meshes, stage-driven station lighting, and two service steam outlets. Use [the comparison script](sandbox/hollow_west_comparison.txt) for fixed views in Dark, Powered, Open and Escape.
