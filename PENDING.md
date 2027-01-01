@@ -6,7 +6,9 @@
 ## Vegetation research
 
 - [x] Import and review the [architecture](docs/vegetation/01_VEGETATION_ARCHITECTURE_AND_OPTIMIZATION.md), [biome asset catalog](docs/vegetation/02_BIOME_ASSET_CATALOG.md), [multi-biome editor brush](docs/vegetation/03_MULTI_BIOME_BRUSH_EDITOR.md), and [experiment plan and six test maps](docs/vegetation/04_RESEARCH_PLAN_AND_TEST_MAPS.md).
+- [x] Create the [prioritized vegetation production list](docs/vegetation/05_VEGETATION_PRODUCTION_PLAN.md) with existing assets to adapt and new families to generate.
 - [ ] Capture the native TOASTER/LOW baseline on legacy integrated graphics and HIGH/ULTRA on dedicated graphics using deterministic camera routes.
+- [ ] Produce the eight Wave 1 assets, starting with short grass and mature wheat, and review them in the designated vegetation test maps.
 - [ ] Prototype the wheat and grass slice and measure opaque strips against trimmed cards at matched coverage. Test tactical LOD transitions and shadow proxies.
 - [ ] Build the jungle visual reference and compare transmission, wind, impostors, and resident memory. Validate the brush storage and agent interface before implementing them.
 
