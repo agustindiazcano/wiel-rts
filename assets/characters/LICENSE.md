@@ -3,7 +3,12 @@ The files in this directory are derived from Microsoft Rocketbox
 scientist_m = Medical_Male_03, scientist_f = Medical_Female_02, worker = Construction_Male_08.
 Converted by tools/characters/convert.py. marine_desert, policewoman, studio_marine, studio_police and the six
 squad_* are not derived
-from it: the scripts of tools/blender-lab and tools/studio-models make them, with heads that start from the Human Base Meshes of Blender Studio (CC0). Original license:
+from it: the scripts of tools/blender-lab and tools/studio-models make them, with heads that start from the Human Base Meshes of Blender Studio (CC0).
+
+The meshes and textures of `civilian.glb` and `civilian-female.glb` are supplied civilian assets.
+Their motion is adapted from the Microsoft Rocketbox clips named in [the motion credits](../motion/LICENSE.md).
+
+## Microsoft Rocketbox license
 
 MIT License
 

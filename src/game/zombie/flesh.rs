@@ -26,6 +26,7 @@ const MAIMS: f32 = 0.30;
 #[derive(Copy, Clone, Debug, Default)]
 pub(super) struct Flesh {
     pub harm: Harm,
+    pub civilian: Option<crate::game::custom::CivilianModel>,
     pub lost: u8,
     /// Nothing is left of it.
     pub torn: bool,

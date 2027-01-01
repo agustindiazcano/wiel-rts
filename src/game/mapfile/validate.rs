@@ -160,6 +160,9 @@ pub fn check(e: &Entity, limits: &Limits, out: &mut Vec<String>) {
 }
 
 fn equipment(e: &Entity, kind: &Kind, bad: &mut impl FnMut(String)) {
+    if e.owner.is_some_and(|owner| !owner.is_default()) && !kind.can_assign_player() {
+        bad(format!("'{}' does not take an owner", kind.name));
+    }
     if e.hp.is_some() && !has_health(kind) || e.weapon.is_some() && !has_gun(kind) || e.mags.or(e.grenades).or(e.medkits).is_some() && !has_gear(kind) {
         bad(format!("'{}' does not take one of 'hp', 'weapon', 'mags', 'grenades' or 'medkits'", kind.name));
     }

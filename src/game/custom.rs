@@ -184,14 +184,58 @@ pub const SETTINGS: [Setting; 13] = [
     setting("BUILDING", &["OFF", "ON"], 0),
 ];
 
-const KIND_COUNT: usize = 125;
+const KIND_COUNT: usize = 130;
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum CivilianModel {
+    Man,
+    Woman,
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum CivilianMotion {
+    Idle,
+    Walk,
+    Run,
+}
+
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UnitOwner {
+    #[default]
+    Default,
+    Player,
+    Enemy,
+}
+
+impl UnitOwner {
+    pub fn is_default(&self) -> bool {
+        *self == Self::Default
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Default => "DEFAULT",
+            Self::Player => "PLAYER 1",
+            Self::Enemy => "ENEMY",
+        }
+    }
+
+    pub fn next(self, back: bool) -> Self {
+        match (self, back) {
+            (Self::Default, false) | (Self::Enemy, true) => Self::Player,
+            (Self::Player, false) | (Self::Default, true) => Self::Enemy,
+            _ => Self::Default,
+        }
+    }
+}
 
 /// Something placed on the map that is not an object.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub enum What {
     Start,
     Squad(Role),
-    Civilian,
+    Civilian(CivilianModel, CivilianMotion),
     Foe(ZombieKind),
     /// The same creature, of the species of LV-426.
     Xeno(ZombieKind),
@@ -241,7 +285,12 @@ pub const KINDS: [Kind; KIND_COUNT] = [
     kind("smg", "SMG", What::Squad(Role::Smg)),
     kind("gunner", "GUNNER", What::Squad(Role::Gunner)),
     kind("medic", "MEDIC", What::Squad(Role::Medic)),
-    kind("civilian", "CIVILIAN", What::Civilian),
+    kind("civilian", "MAN IDLE", What::Civilian(CivilianModel::Man, CivilianMotion::Idle)),
+    kind("civilian_female", "WOMAN IDLE", What::Civilian(CivilianModel::Woman, CivilianMotion::Idle)),
+    kind("civilian_walk", "MAN WALK", What::Civilian(CivilianModel::Man, CivilianMotion::Walk)),
+    kind("civilian_female_walk", "WOMAN WALK", What::Civilian(CivilianModel::Woman, CivilianMotion::Walk)),
+    kind("civilian_run", "MAN RUN", What::Civilian(CivilianModel::Man, CivilianMotion::Run)),
+    kind("civilian_female_run", "WOMAN RUN", What::Civilian(CivilianModel::Woman, CivilianMotion::Run)),
     kind("black_hawk", "BLACK HAWK", What::Ride(VehicleKind::BlackHawk)),
     kind("little_bird", "LITTLE BIRD", What::Ride(VehicleKind::LittleBird)),
     kind("boat", "BOAT", What::Ride(VehicleKind::Boat)),
@@ -364,6 +413,10 @@ pub const KINDS: [Kind; KIND_COUNT] = [
 ];
 
 impl Kind {
+    pub fn can_assign_player(&self) -> bool {
+        matches!(self.what, What::Squad(_) | What::Guard | What::Foe(ZombieKind::Soldier) | What::Civilian(..))
+    }
+
     pub fn hostile(&self) -> bool {
         matches!(self.what, What::Foe(_) | What::Xeno(_) | What::Guard | What::Entry | What::Nest(_))
     }
@@ -399,7 +452,7 @@ impl Kind {
             What::Lamp(c) => [c[0], c[1], c[2], 1.6],
             What::Blaze(_) => [1.0, 0.55, 0.15, 1.8],
             What::Structure(_) | What::Building(..) => [0.55, 0.62, 0.70, 1.8],
-            What::Civilian => [0.48, 1.0, 0.73, 1.5],
+            What::Civilian(..) => [0.48, 1.0, 0.73, 1.5],
             What::Loose(_) => [0.40, 1.0, 0.45, 1.8],
             What::Goal => [1.0, 0.85, 0.20, 2.2],
             What::Whirlpool => [0.20, 0.55, 1.0, 1.8],
@@ -474,6 +527,7 @@ pub struct Mark {
     pub pos: Vec2,
     pub yaw: f32,
     pub gear: Gear,
+    pub owner: UnitOwner,
     /// Number that the layer of the agent knows it by, or 0 if the author placed it.
     pub id: u32,
     /// Number of the author's file, the same for as long as the unit exists. It does not count when comparing.
@@ -482,7 +536,19 @@ pub struct Mark {
 
 impl Mark {
     pub fn new(kind: &'static Kind, pos: Vec2, yaw: f32) -> Self {
-        Self { kind, pos, yaw, gear: Gear::default(), id: 0, own: 0 }
+        Self { kind, pos, yaw, gear: Gear::default(), owner: UnitOwner::Default, id: 0, own: 0 }
+    }
+
+    pub fn player_owned(&self) -> bool {
+        self.owner == UnitOwner::Player || self.owner.is_default() && matches!(self.kind.what, What::Squad(_))
+    }
+
+    pub fn enemy_owned(&self) -> bool {
+        if self.owner.is_default() {
+            matches!(self.kind.what, What::Foe(_) | What::Xeno(_) | What::Guard)
+        } else {
+            self.owner == UnitOwner::Enemy
+        }
     }
 
     /// Structures only stand in quarter turns.
@@ -502,7 +568,7 @@ impl Mark {
 
 impl PartialEq for Mark {
     fn eq(&self, o: &Self) -> bool {
-        self.kind.name == o.kind.name && self.pos == o.pos && self.yaw == o.yaw && self.gear == o.gear && self.id == o.id
+        self.kind.name == o.kind.name && self.pos == o.pos && self.yaw == o.yaw && self.gear == o.gear && self.owner == o.owner && self.id == o.id
     }
 }
 
@@ -886,6 +952,11 @@ impl Made {
         }
         for m in &self.plan.marks {
             let _ = write!(out, "mark {} {} {} {}", m.kind.name, m.pos.x, m.pos.y, m.yaw);
+            match m.owner {
+                UnitOwner::Player => out.push_str(" owner=player"),
+                UnitOwner::Enemy => out.push_str(" owner=enemy"),
+                UnitOwner::Default => {}
+            }
             let (g, usual) = (m.gear, Gear::default());
             for (key, v, was) in [("hp", g.health, usual.health), ("gun", g.gun as u16, 0), ("mags", g.mags as u16, 0), ("grenades", g.grenades as u16, 0), ("medkits", g.medkits as u16, 0)] {
                 if v != was {
@@ -982,6 +1053,14 @@ fn mark_of(words: &[&str]) -> Option<Mark> {
     let mut mark = Mark::new(kind_named(name)?, Vec2::new(number(x)?, number(z)?), number(yaw)?);
     for word in rest {
         let (key, v) = word.split_once('=')?;
+        if key == "owner" {
+            mark.owner = match v {
+                "player" if mark.kind.can_assign_player() => UnitOwner::Player,
+                "enemy" if mark.kind.can_assign_player() => UnitOwner::Enemy,
+                _ => return None,
+            };
+            continue;
+        }
         let v: u16 = v.parse().ok()?;
         let few = v.min(Gear::MOST as u16) as u8;
         let g = &mut mark.gear;

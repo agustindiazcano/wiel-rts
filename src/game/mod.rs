@@ -1958,7 +1958,7 @@ impl Game {
         }
 
         if self.world.made.is_some() {
-            self.workshop.civilian_time = (self.workshop.civilian_time + dt).rem_euclid(8.0);
+            self.workshop.civilian_time += f64::from(dt);
         }
         if self.editor.active {
             self.update_editor(dt);
@@ -3133,8 +3133,8 @@ impl Game {
             renderer.push_point_light(at, 16.0, [1.0, 0.98, 0.92], 9.0 * k);
         }
         self.storm.render(renderer);
-        self.zombies.render(renderer, &self.world);
-        self.allies.render(renderer, &self.world);
+        self.zombies.render(renderer, &self.world, &self.workshop, self.editor.active);
+        self.allies.render(renderer, &self.world, &self.workshop, self.editor.active);
         self.cocoons.render(renderer);
         self.render_loot(renderer);
         self.render_haul(renderer);
@@ -3146,7 +3146,15 @@ impl Game {
         self.render_lights(renderer, lit);
         if !self.amoeba.active && !self.leo.optic() && !self.player.torn && !self.suit.on && !self.vault.active() && self.player_climb.is_none() && !self.world.veiled(self.player.world_pos()) && !self.assault.active && !self.dday.active && self.cinematic.marines_visible() && self.xeno_drop.marines_visible() && self.arrival.marines_visible() && self.touchdown.marines_visible() && self.chimera.landing.marines_visible() && !self.insertion.player_hidden() && !self.siege.player_hidden() && !self.sits_inside() && self.vehicles.driving.map_or(true, |v| self.vehicles.list[v].kind.shows_driver() && !self.camera.is_fps()) {
             renderer.push_capsule_shadow(self.player.world_pos() + Vec3::Y * 0.72, 0.44);
-            self.player.render(renderer, &self.camera);
+            let animated_civilian = !self.camera.is_fps() && self.player.alive
+                && self.player.stance == player::Stance::Standing && self.player.sights < 0.1
+                && self.vehicles.driving.is_none()
+                && self.player.civilian.is_some_and(|model| self.workshop.draw_moving_civilian(
+                    renderer, model, self.player.world_pos(), self.player.yaw, self.player.velocity.length(),
+                ));
+            if !animated_civilian {
+                self.player.render(renderer, &self.camera);
+            }
         }
         if self.camera.is_command() && self.player_selected && self.player.alive && !self.world.veiled(self.player.world_pos()) {
             let at = self.player.world_pos() + Vec3::Y * 0.04;

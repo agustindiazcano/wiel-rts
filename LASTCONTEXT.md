@@ -13,6 +13,14 @@ The [production plan](docs/vegetation/05_VEGETATION_PRODUCTION_PLAN.md) now list
 
 Local `main` fast-forwarded 99 commits to `2361cdf`. Git reapplied its four modified source files without conflicts. `feat/redline` already contained the remote `main` tip. GitHub listed no open pull requests. The CI run for `2361cdf` passed all four game test shards, the model tests, and both kernel jobs.
 
+Local `main` then fast-forwarded 12 commits to `85babdb`. GitHub Actions run `53096094693` passed all jobs. The local all-targets check and iter build passed with three dead-code warnings. The West Hall headless tour captured Dark, Powered, Open, and Escape, and exited successfully.
+
+## Civilian rig prototypes
+
+Both local source models have 15-joint GLB rigs with in-place Idle, Walk, and Run clips. The prototypes reuse the repository's Rocketbox motion, with separate joint landmarks and skin weights for each mesh. Blender imported both rigs and rendered all three clips. The editor uses PNG-textured builds in `assets/characters/` and offers all six previews under `UNITS → CIVILIANS`. The selection panel saves the `PLAYER` setting for placed human units. Assigned civilians use squad or enemy infantry behavior, and their locomotion follows their speed. The old `civilian` map key still loads as the neutral male Idle preset. See [the sandbox tour](sandbox/civilian_players_tour.txt).
+
+The headless editor rendered both assets and saved a test map with one civilian on each side. Reopening the map restored both sides, and Enter transferred direct control to the friendly civilian. The player then moved her with the normal movement input. The local Wiel 3D Studio README documents GLB validation, asset editing, and motion export. Video capture remains pending in [the animation plan](docs/ANIMATION_AND_MODELS_PLAN.md).
+
 ## P5 crowd concurrency
 
 No adaptive policy retained. The short fixed sweep favored one thread for total frame pacing. Four threads finished the range kernel faster. The sustained controller trial did not isolate a repeatable whole-frame gain. The shipped worker policy stays unchanged.

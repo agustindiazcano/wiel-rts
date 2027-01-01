@@ -493,6 +493,8 @@ In first person, C4 sticks to the wall you look at. A claymore goes off by itsel
 
 ## Map editor (`Esc` → `MAP EDITOR`)
 
+On a custom map, open `UNITS → CIVILIANS` to place either civilian with an Idle, Walk, or Run preview. The neutral versions play their selected loop in place during the battle. Select a placed human unit and click its `PLAYER` row to cycle through `DEFAULT`, `PLAYER 1`, and `ENEMY`. Right-click goes back. Assigned civilians use the same squad or enemy behavior as other human units and choose a locomotion clip from their speed. To control a unit assigned to you, start the battle, select it in command view, and press `Enter`.
+
 It does not work on BIG CITY, RED MESA or TERRAFORMATION. The bar at the top has the menu, `START`, `NEW`, `OPEN`, `SAVE`, `EXPORT`, `IMPORT` and what can be done with the selection; the panel on the right has a tab for each thing to edit. The line at the bottom says what the mouse does at each moment.
 
 While you edit, the units stand still: they do not move, shoot nor get hurt. `START` wakes them up on the map as it is, saved or not, and `FINISH` puts everything back as it was. On foot the mouse is held to look around: use `F5`, `Esc` → `FINISH TEST`, or click `FINISH` in the command view (`V`).

@@ -40,7 +40,10 @@ const THINGS: [(&str, &[&str]); 6] = [
 ];
 const UNITS: [(&str, &[&str]); 8] = [
     ("YOUR SQUAD", &["start", "rifleman", "smg", "gunner", "medic"]),
-    ("CIVILIANS", &["civilian"]),
+    ("CIVILIANS", &[
+        "civilian", "civilian_female", "civilian_walk", "civilian_female_walk",
+        "civilian_run", "civilian_female_run",
+    ]),
     ("VEHICLES", &["black_hawk", "little_bird", "boat", "humvee", "motorcycle", "rover", "apc", "tank", "medium_tank"]),
     ("ENEMIES", &["shambler", "runner", "brute", "soldier", "guard"]),
     ("CREATURES", &["raptor", "rex", "squid", "drone", "warrior", "scarab", "mantis", "worm", "tyrant", "queen"]),
@@ -159,6 +162,12 @@ impl Editor {
             s.cell(k, 3, Look::Button, act, label).help(help).needs(k == 2 || props, "ONLY OBJECTS CHANGE THEIR SIZE");
         }
         s.end_row();
+        let mut owners = mine().filter(|m| m.kind.can_assign_player()).map(|m| m.owner);
+        if let Some(owner) = owners.next() {
+            let label = if owners.all(|other| other == owner) { owner.label() } else { "MIXED" };
+            s.row(Look::Choice, Act::Owner, "PLAYER").show(format_args!("{label}"))
+                .help("CLICK: NEXT   RIGHT CLICK: PREVIOUS");
+        }
         let first = |has: fn(&crate::game::custom::Kind) -> bool| mine().find(|m| has(m.kind)).map(|m: &Mark| m.gear);
         if let Some(g) = first(has_health) {
             let (lo, hi) = (*Gear::HEALTH.start() as f32, *Gear::HEALTH.end() as f32);

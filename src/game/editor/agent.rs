@@ -60,6 +60,7 @@ fn build_mark(e: &Entity, id: u32) -> Option<Mark> {
     let [x, _, z] = e.pos?;
     let mut m = Mark::new(kind_named(e.unit.as_deref()?)?, Vec2::new(x, z), e.yaw_deg.unwrap_or(0.0).to_radians());
     m.id = id;
+    m.owner = e.owner.unwrap_or_default();
     m.gear.health = e.hp.unwrap_or(100);
     m.gear.gun = e.weapon.as_ref().and_then(|w| validate::weapons().find(|(_, name)| name == w)).map_or(0, |w| w.0);
     (m.gear.mags, m.gear.grenades, m.gear.medkits) = (e.mags.unwrap_or(0), e.grenades.unwrap_or(0), e.medkits.unwrap_or(0));
@@ -77,6 +78,7 @@ fn copy_mark(e: &mut Entity, m: &Mark) {
     let some = |n: u8| (n > 0).then_some(n);
     (e.mags, e.grenades, e.medkits) = (some(m.gear.mags), some(m.gear.grenades), some(m.gear.medkits));
     e.hp = (m.gear.health != 100).then_some(m.gear.health);
+    e.owner = (!m.owner.is_default()).then_some(m.owner);
     e.weapon = m.gear.weapon().map(validate::weapon_code);
 }
 
@@ -113,7 +115,7 @@ fn now(item: &Item, world: &World) -> Option<Entity> {
         Hold::Mark(id) => {
             let m = world.made.as_ref()?.plan.marks.iter().find(|m| m.id == *id)?;
             let was = build_mark(&e, *id)?;
-            if m.pos.distance(was.pos) > 1e-3 || !same_turn(m.yaw, was.yaw) || m.gear != was.gear {
+            if m.pos.distance(was.pos) > 1e-3 || !same_turn(m.yaw, was.yaw) || m.gear != was.gear || m.owner != was.owner {
                 copy_mark(&mut e, m);
                 e.locked = true;
             }
