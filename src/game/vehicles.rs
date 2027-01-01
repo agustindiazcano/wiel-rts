@@ -268,6 +268,7 @@ pub struct Vehicle {
     look: (MeshId, f32, [f32; 4]),
     /// Red lights on, for the brake and for the reverse.
     braking: bool,
+    last_track_pos: Option<Vec3>,
     /// Angle of the front wheels.
     steer: f32,
     /// Way to its goal, seconds without moving (negative while it backs off) and times it got stuck.
@@ -309,7 +310,7 @@ impl Vehicle {
         Self {
             kind, pos: Vec3::new(at.x, y, at.y), vel: Vec3::ZERO, yaw, pitch: 0.0, roll: 0.0, power: 0.0, spin: 0.6, tilt: 0.0,
             selected: false, order: None, route: sea_route::Route::default(),
-            faults: Default::default(), blaze: Default::default(), cannon_delay: 0.0, tip: Default::default(), fuel: 1.0, hp: max_hp, max_hp, look: (MeshId::Saloon, 1.0, [1.0; 4]), braking: false, steer: 0.0, heading: Vec2::ZERO, stuck: 0.0, tries: 0, side: 0.0, gun: (yaw, 0.0), lift: 0.0, belts: [0.0; 2], reload: 0.0,
+            faults: Default::default(), blaze: Default::default(), cannon_delay: 0.0, tip: Default::default(), fuel: 1.0, hp: max_hp, max_hp, look: (MeshId::Saloon, 1.0, [1.0; 4]), braking: false, last_track_pos: None, steer: 0.0, heading: Vec2::ZERO, stuck: 0.0, tries: 0, side: 0.0, gun: (yaw, 0.0), lift: 0.0, belts: [0.0; 2], reload: 0.0,
             ramp: 1.0, ramp_down: true, on_ramp: false, landed: true, steady: false, sunk: 0.0,
         }
     }
@@ -1193,6 +1194,10 @@ impl Vehicles {
             let driven = driven.filter(|_| v.fuel > 0.0 && v.hp > 0.0 && v.faults.engine < 110.0 && !v.overturned());
             if v.kind.rolls() {
                 v.roll_on(dt, driven, world);
+                if puff && v.speed() > 1.2 && world.soft_ground(v.xz()) {
+                    let snow = matches!(world.map_id, MapId::Antarctica | MapId::SnowTown);
+                    effects.spawn_tire_track(v.pos, v.yaw, v.spec().body.0 * 0.72, snow, &mut v.last_track_pos);
+                }
             } else if v.kind.flies() {
                 let was_grounded = v.grounded(world);
                 let manual = mine && driven.is_some() && v.order.is_none() && v.kind == VehicleKind::Dropship
@@ -1209,6 +1214,8 @@ impl Vehicles {
                 if puff && v.power > 0.7 && height < 12.0 {
                     if world.walkable(v.xz()) {
                         rotor_wash(effects, v.pos, height, self.time);
+                        let wash = ((1.0 - height / 12.0) * 0.85).max(0.15);
+                        effects.push_foliage_blast(Vec3::new(v.pos.x, terrain_height(v.pos.x, v.pos.z), v.pos.z), 8.5, wash);
                     } else {
                         let out = Vec2::from_angle(self.time * 9.1);
                         effects.spawn_spray(Vec3::new(v.pos.x + out.x * 5.0, 0.1, v.pos.z + out.y * 5.0), Vec3::new(out.x * 5.0, 1.2, out.y * 5.0), 0.7);

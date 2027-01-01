@@ -1,7 +1,11 @@
 # LASTCONTEXT.md — Latest Context (Wiel RTS, the game)
 
-> **Last updated**: 2026-12-31
+> **Last updated**: 2027-01-01
 > **Archived history**: Full log through 2026-12-31 (1,223 lines) archived in [docs/LASTCONTEXT_2026-12-31.md](docs/LASTCONTEXT_2026-12-31.md).
+
+## Repository sync (2027-01-01)
+
+Local `main` fast-forwarded 99 commits to `2361cdf`. Git reapplied its four modified source files without conflicts. `feat/redline` already contained the remote `main` tip. GitHub listed no open pull requests. The CI run for `2361cdf` passed all four game test shards, the model tests, and both kernel jobs.
 
 ## P5 crowd concurrency
 
