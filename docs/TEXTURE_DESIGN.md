@@ -446,7 +446,8 @@ captures, timings, fallbacks and the next gate in `LASTCONTEXT.md` at close.
 Item tier assignments (defaults; confirm at item start): P0 T3, P1 T2, P2 T3,
 P3 T1, P4 T3 (brushes) / T2 (pack rebuilds), P5 T1, P6 T1 (engine term) + T3 (game
 wiring), P7 T1, P8 T1, P8-0 T1, P9 T1 (engine) / T3 (assets, tours), P10 T1 (engine
-path) / T3 (meshes, tours), P11 T1, P12 T2.
+path) / T3 (meshes, tours), P11 T1, P12 T2, P13 T1 (field) / T3 (tuning, tours),
+P14 T2 (species, behavior) / T3 (tours), P15 T1.
 
 ## 13. Addendum — weather and particle FX: what is generic, what is not
 
@@ -490,6 +491,17 @@ this section keeps the verified baseline and the plan items.
   gloss. Calm water should mirror, rough water should break reflections (partly an
   engine roughness-from-FFT matter), and a receding wave or lake should leave the
   P6 moisture trail — which is tracked but not built. Design: 04(a).
+- Seabed sediment dynamics: sand on the bottom never moves. No shifting ripples,
+  no cloud that lifts when something interacts hard (hull scrape, blast, dive
+  entry) and slowly resettles, no turbidity plume downstream. Design: 04(b)
+  explosions-in-water + height-field impulses, turbidity as a decaying field.
+- Fish variety: only the current fauna set (drifters/flocks/crawlers plus the
+  Devonian survey species). No expanded reef/pelagic variety, no day/night
+  behavior differences.
+- Night and from-below look: water lighting does not fully follow time of day
+  (moon glitter path, dimmed SSS/scatter at night), and the surface seen from
+  below is still map fog — no Snell-window sky, no wave-silhouette ceiling, no
+  descent transition.
 
 ### 13.3 Plan update (extends sections 8 and 10.5)
 
@@ -510,6 +522,20 @@ this section keeps the verified baseline and the plan items.
 - [ ] P12 — Close the puddle loop (Tier T2; 04(a)): rain and spills feed one
   `Puddle`/wetness path with growth, evaporation and the existing oxidation model;
   validate with a long storm soak (no unbounded decal count).
+- [ ] P13 — Seabed sediment that moves (Tier T1 engine field + T3 tuning; 04(b)):
+  sand ripple shift plus resuspension clouds on strong interaction (hull scrape,
+  dive entry, blast) with settling over seconds and a downstream turbidity tint;
+  intensity scaled by impulse strength, capped particle/plume budget. Validate
+  with blast + hull-scrape captures over sand in clear water, day and night.
+- [ ] P14 — More fish varieties (Tier T2/T3 game-side): expand the reef/pelagic
+  set beyond drifters/flocks/crawlers and the Devonian survey species, with
+  day/night presence differences and fright/flock response to blasts and boats.
+  Validate with dive tours counting species per transect plus a night-dive pass.
+- [ ] P15 — Night water and the view from below (Tier T1; 03(a)/04): moon glitter
+  path and dimmed scatter/SSS at night coupled to time of day and palette; surface
+  seen from below with Snell-window sky, wave-silhouette ceiling and a descent
+  transition instead of flat fog. Validate with sunset→night captures above and
+  below the surface on CLEAR and TURBID bodies.
 
 ## 14. Incoming external research (triaged, not adopted)
 
