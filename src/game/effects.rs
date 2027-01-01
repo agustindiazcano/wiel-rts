@@ -3429,6 +3429,28 @@ mod tests {
     }
 
     #[test]
+    fn soft_ground_footprints_require_player_movement() {
+        use crate::game::{ids::MapId, Game};
+        use winit::keyboard::KeyCode;
+
+        let mut game = Game::new(960.0, 540.0);
+        game.switch_map(MapId::Desert);
+        game.skip_cinematic();
+        game.player.position = Vec2::new(45.0, 45.0);
+        assert!(game.world.soft_ground(game.player.position));
+        game.player.walk_phase = std::f32::consts::PI - 0.01;
+        game.step(0.016, 960.0, 540.0);
+        assert!(game.player.walk_phase > std::f32::consts::PI);
+        assert!(!game.effects.decals.iter().any(|d| d.decal.kind == DecalKind::Footprint));
+
+        game.input.handle_key(KeyCode::KeyW, true);
+        for _ in 0..80 {
+            game.step(0.016, 960.0, 540.0);
+        }
+        assert!(game.effects.decals.iter().any(|d| d.decal.kind == DecalKind::Footprint));
+    }
+
+    #[test]
     fn foliage_blasts_and_soft_ground_tracks_emit_and_decay() {
         let mut fx = Effects::new();
         fx.spawn_explosion(Vec3::new(4.0, 0.5, 4.0));
