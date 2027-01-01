@@ -1193,6 +1193,10 @@ impl Vehicles {
             let driven = driven.filter(|_| v.fuel > 0.0 && v.hp > 0.0 && v.faults.engine < 110.0 && !v.overturned());
             if v.kind.rolls() {
                 v.roll_on(dt, driven, world);
+                if puff && v.speed() > 1.2 && world.soft_ground(v.xz()) {
+                    let snow = matches!(world.map_id, MapId::Antarctica | MapId::SnowTown);
+                    effects.spawn_tire_track(v.pos, v.yaw, v.spec().body.0 * 0.72, snow);
+                }
             } else if v.kind.flies() {
                 let was_grounded = v.grounded(world);
                 let manual = mine && driven.is_some() && v.order.is_none() && v.kind == VehicleKind::Dropship
@@ -1209,6 +1213,8 @@ impl Vehicles {
                 if puff && v.power > 0.7 && height < 12.0 {
                     if world.walkable(v.xz()) {
                         rotor_wash(effects, v.pos, height, self.time);
+                        let wash = ((1.0 - height / 12.0) * 0.85).max(0.15);
+                        effects.push_foliage_blast(Vec3::new(v.pos.x, terrain_height(v.pos.x, v.pos.z), v.pos.z), 8.5, wash);
                     } else {
                         let out = Vec2::from_angle(self.time * 9.1);
                         effects.spawn_spray(Vec3::new(v.pos.x + out.x * 5.0, 0.1, v.pos.z + out.y * 5.0), Vec3::new(out.x * 5.0, 1.2, out.y * 5.0), 0.7);

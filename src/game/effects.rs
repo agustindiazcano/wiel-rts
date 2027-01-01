@@ -189,6 +189,15 @@ struct FlameSprite {
     drag: f32,
 }
 
+#[derive(Copy, Clone, Default)]
+struct FoliageBlast {
+    pos: Vec3,
+    age: f32,
+    max_age: f32,
+    max_radius: f32,
+    strength: f32,
+}
+
 pub struct Effects {
     pub tracers: Vec<Tracer>,
     pub particles: Vec<Particle>,
@@ -205,6 +214,8 @@ pub struct Effects {
     gpu_bursts: Vec<ParticleBurst>,
     muzzle_lights: Vec<MuzzleLight>,
     flames: Vec<FlameSprite>,
+    foliage_blasts: [FoliageBlast; 4],
+    last_track_pos: Vec3,
     pub damage_vignette: f32,
     /// Seconds of sight that a flash took from the player.
     pub dazzle: f32,
@@ -257,6 +268,8 @@ impl Effects {
             gpu_bursts: Vec::with_capacity(Self::MAX_GPU_BURSTS),
             muzzle_lights: Vec::with_capacity(Self::MAX_MUZZLE_LIGHTS),
             flames: Vec::with_capacity(Self::MAX_FLAME_SPRITES),
+            foliage_blasts: [FoliageBlast::default(); 4],
+            last_track_pos: Vec3::splat(f32::MAX),
             damage_vignette: 0.0,
             dazzle: 0.0,
             damage_dir: Vec2::ZERO,
@@ -286,6 +299,8 @@ impl Effects {
         self.gpu_bursts.clear();
         self.muzzle_lights.clear();
         self.flames.clear();
+        self.foliage_blasts = [FoliageBlast::default(); 4];
+        self.last_track_pos = Vec3::splat(f32::MAX);
         self.damage_vignette = 0.0;
         self.dazzle = 0.0;
         self.damage_dir = Vec2::ZERO;
@@ -1648,10 +1663,35 @@ impl Effects {
         });
     }
 
+    /// Queues an expanding radial shockwave that whips and flattens nearby foliage.
+    pub fn push_foliage_blast(&mut self, pos: Vec3, max_radius: f32, strength: f32) {
+        if strength <= 0.01 || max_radius <= 0.25 {
+            return;
+        }
+        let slot = self
+            .foliage_blasts
+            .iter()
+            .enumerate()
+            .min_by(|(_, a), (_, b)| {
+                let ra = if a.max_age > 0.0 { (1.0 - a.age / a.max_age).max(0.0) * a.strength } else { -1.0 };
+                let rb = if b.max_age > 0.0 { (1.0 - b.age / b.max_age).max(0.0) * b.strength } else { -1.0 };
+                ra.total_cmp(&rb)
+            })
+            .map_or(0, |(i, _)| i);
+        self.foliage_blasts[slot] = FoliageBlast {
+            pos,
+            age: 0.0,
+            max_age: 0.55,
+            max_radius,
+            strength: strength.min(2.0),
+        };
+    }
+
     /// Volumetric blackbody fireball, shockwave flash, molten shrapnel and curling soot smoke.
     pub fn spawn_explosion(&mut self, pos: Vec3) {
         let mut rng = crate::game::dice::dice();
         self.blast = (pos, 1.0);
+        self.push_foliage_blast(pos, 10.5, 1.35);
         let gy = terrain_height(pos.x, pos.z);
         if (pos.y - gy).abs() < 3.5 && !crate::game::models::relief::digs(pos.x, pos.z) {
             self.push_decal(
@@ -2161,6 +2201,52 @@ impl Effects {
         }
     }
 
+    /// Stamps an alternating left/right boot impression decal onto soft natural ground or snow.
+    pub fn spawn_footprint(&mut self, pos: Vec3, yaw: f32, right_foot: bool, snow: bool) {
+        let side = if right_foot { 0.11 } else { -0.11 };
+        let right = Vec3::new(yaw.cos(), 0.0, -yaw.sin());
+        let p = pos + right * side;
+        let gy = terrain_height(p.x, p.z);
+        let color = if snow { [0.58, 0.66, 0.78, 0.52] } else { [0.22, 0.18, 0.13, 0.48] };
+        self.push_decal(
+            Decal {
+                pos: Vec3::new(p.x, gy + 0.02, p.z),
+                normal: Vec3::Y,
+                radius: 0.21,
+                rotation: yaw,
+                kind: DecalKind::Footprint,
+                color,
+            },
+            26.0,
+        );
+    }
+
+    /// Stamps dual left/right tire tread impressions onto soft natural ground or snow.
+    pub fn spawn_tire_track(&mut self, pos: Vec3, yaw: f32, half_width: f32, snow: bool) {
+        if pos.distance_squared(self.last_track_pos) < 0.46 * 0.46 {
+            return;
+        }
+        self.last_track_pos = pos;
+        let right = Vec3::new(yaw.cos(), 0.0, -yaw.sin());
+        let color = if snow { [0.54, 0.62, 0.74, 0.56] } else { [0.18, 0.15, 0.11, 0.54] };
+        let w = half_width.clamp(0.45, 1.45);
+        for s in [-1.0f32, 1.0] {
+            let p = pos + right * (s * w);
+            let gy = terrain_height(p.x, p.z);
+            self.push_decal(
+                Decal {
+                    pos: Vec3::new(p.x, gy + 0.02, p.z),
+                    normal: Vec3::Y,
+                    radius: 0.36,
+                    rotation: yaw,
+                    kind: DecalKind::TireTrack,
+                    color,
+                },
+                34.0,
+            );
+        }
+    }
+
     /// Subtle ground-hugging dust puff kicked up by sprinting boots on natural/soft ground.
     pub fn spawn_step_dust(&mut self, pos: Vec3, vel_xz: Vec2) {
         let mut rng = crate::game::dice::dice();
@@ -2412,6 +2498,17 @@ impl Effects {
             }
         }
 
+        // Advance active radial foliage shockwaves.
+        for fb in &mut self.foliage_blasts {
+            if fb.max_age > 0.0 {
+                fb.age += dt;
+                if fb.age >= fb.max_age {
+                    fb.max_age = 0.0;
+                    fb.strength = 0.0;
+                }
+            }
+        }
+
         // EBT screen blood droplets: slowly drip downward and fade out
         let mut i = 0;
         while i < self.screen_blood.len() {
@@ -2514,6 +2611,14 @@ impl Effects {
         }
         for b in self.gpu_bursts.drain(..) {
             renderer.push_particle_burst(b);
+        }
+        for fb in &self.foliage_blasts {
+            if fb.max_age > 0.0 {
+                let t = (fb.age / fb.max_age).clamp(0.0, 1.0);
+                let radius = fb.max_radius * (0.30 + 0.70 * t.sqrt());
+                let power = fb.strength * (1.0 - t) * (1.0 - t);
+                renderer.push_foliage_blast(fb.pos, radius, power);
+            }
         }
         renderer.push_point_light(self.blast.0 + Vec3::Y * 0.6, 14.0, [1.0, 0.58, 0.24], 4.5 * self.blast.1);
         if self.blast.1 > 0.01 {
@@ -3324,5 +3429,24 @@ mod tests {
         }
         assert!(fx.muzzle_lights.is_empty());
         assert!(fx.flames.is_empty());
+    }
+
+    #[test]
+    fn foliage_blasts_and_soft_ground_tracks_emit_and_decay() {
+        let mut fx = Effects::new();
+        fx.spawn_explosion(Vec3::new(4.0, 0.5, 4.0));
+        assert!(fx.foliage_blasts.iter().any(|b| b.max_age > 0.0 && b.strength > 1.0));
+        fx.spawn_footprint(Vec3::new(1.0, 0.0, 1.0), 0.4, true, false);
+        assert!(fx.decals.iter().any(|d| d.decal.kind == DecalKind::Footprint));
+        fx.spawn_tire_track(Vec3::new(2.0, 0.0, 2.0), 0.0, 0.8, true);
+        let tire_count = fx.decals.iter().filter(|d| d.decal.kind == DecalKind::TireTrack).count();
+        assert_eq!(tire_count, 2);
+        // Same position within spacing threshold does not spam duplicate tracks.
+        fx.spawn_tire_track(Vec3::new(2.1, 0.0, 2.0), 0.0, 0.8, true);
+        assert_eq!(fx.decals.iter().filter(|d| d.decal.kind == DecalKind::TireTrack).count(), 2);
+        for _ in 0..40 {
+            fx.update(0.02);
+        }
+        assert!(fx.foliage_blasts.iter().all(|b| b.max_age == 0.0));
     }
 }

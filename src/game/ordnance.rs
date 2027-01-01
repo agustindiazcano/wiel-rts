@@ -586,6 +586,14 @@ impl Ordnance {
                 color: [0.16, 0.14, 0.12, 0.94 * fade],
             });
         }
+        for b in &self.blasts {
+            if b.age < 0.65 {
+                let t = (b.age / 0.65).clamp(0.0, 1.0);
+                let radius = (b.size * 9.5).clamp(4.0, 18.0) * (0.30 + 0.70 * t.sqrt());
+                let strength = (1.1 + b.size * 0.35).min(1.85) * (1.0 - t) * (1.0 - t);
+                renderer.push_foliage_blast(b.pos, radius, strength);
+            }
+        }
         for b in self.gpu_bursts.drain(..) {
             renderer.push_particle_burst(b);
         }

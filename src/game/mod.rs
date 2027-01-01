@@ -2289,9 +2289,8 @@ impl Game {
         if self.player.airborne != was_airborne {
             self.footfall();
         }
-        // Subtle boot dust on natural/soft ground when sprinting across step phase PI.
-        if self.player.is_sprinting
-            && !self.player.airborne
+        // Boot footprints and sprint dust on natural/soft ground when crossing step phase PI.
+        if !self.player.airborne
             && self.vehicles.driving.is_none()
             && self.cabin.is_none()
             && self.world.soft_ground(self.player.position)
@@ -2299,7 +2298,12 @@ impl Game {
             let step_a = (prev_walk_phase / std::f32::consts::PI).floor();
             let step_b = (self.player.walk_phase / std::f32::consts::PI).floor();
             if step_b != step_a {
-                self.effects.spawn_step_dust(self.player.world_pos(), self.player.velocity);
+                let snow = matches!(self.world.map_id, MapId::Antarctica | MapId::SnowTown);
+                let right_foot = (step_b as i32) & 1 != 0;
+                self.effects.spawn_footprint(self.player.world_pos(), self.player.yaw, right_foot, snow);
+                if self.player.is_sprinting {
+                    self.effects.spawn_step_dust(self.player.world_pos(), self.player.velocity);
+                }
             }
         }
 
