@@ -3,6 +3,12 @@
 > **Last updated**: 2027-01-01
 > **Archived history**: Full log through 2026-12-31 (1,223 lines) archived in [docs/LASTCONTEXT_2026-12-31.md](docs/LASTCONTEXT_2026-12-31.md).
 
+## Devonian Reef (2027-01-01)
+
+Choose DEVONIAN REEF from PLAY or pass `devonian` at launch. The original Dunkleosteus model has an articulated tail, fins and jaw. The map is a free-swim survey of the Coral Shelf, Crinoid Garden and Ammonoid Channel. The game supplies the scene and animal animation. Wiel Engine supplies the water surface, absorption, caustics and fog.
+
+The [sandbox tour](sandbox/devonian_tour.txt) exercises swimming, vertical limits, survey completion, both graphics modes and returning from EARTH OUTPOST. The focused controls and survey tests passed. GitHub Actions runs the game test shards on the pull request.
+
 ## Vegetation research
 
 The four [vegetation planning documents](docs/vegetation/04_RESEARCH_PLAN_AND_TEST_MAPS.md) are available in English. Start with a native 720p TOASTER/LOW baseline on legacy integrated graphics and a separate HIGH/ULTRA visual reference. The review adds matched-coverage geometry trials, temporal LOD checks, shadow proxies, and memory/streaming measurements. Published frame and memory targets in the plan are hypotheses. Renderer and editor implementation remain pending.

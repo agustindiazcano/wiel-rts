@@ -3,6 +3,11 @@
 > **Rule**: Read this file at the start of each session and update it when completing or adding tasks. Engine matters go in the `PENDING.md` of `wiel-engine`.
 > **Master Execution Plan**: See [docs/EXECUTION_PLAN.md](docs/EXECUTION_PLAN.md) for the sequenced multi-sprint roadmap covering every priority below.
 
+## Devonian Reef (2027-01-01)
+
+- [x] Add an explorable underwater map with animated Dunkleosteus swimming, three survey sites, schools of fish, ammonoids, trilobites and crinoids.
+- [ ] Hand-play a complete survey to tune swimming, visibility and the chase camera.
+
 ## Vegetation research
 
 - [x] Import and review the [architecture](docs/vegetation/01_VEGETATION_ARCHITECTURE_AND_OPTIMIZATION.md), [biome asset catalog](docs/vegetation/02_BIOME_ASSET_CATALOG.md), [multi-biome editor brush](docs/vegetation/03_MULTI_BIOME_BRUSH_EDITOR.md), and [experiment plan and six test maps](docs/vegetation/04_RESEARCH_PLAN_AND_TEST_MAPS.md).
