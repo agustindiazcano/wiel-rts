@@ -18,7 +18,7 @@ pub fn height(x: f32, z: f32) -> f32 {
     let floor = (-9.5 - 10.5 * trench + shelves + rim + (noise - 0.48) * 5.8 + ripples).min(-3.5);
     // Beyond the swim boundary the shelf rises into the sea surface and hides the sky horizon.
     let edge = smooth(76.0, 103.0, x.abs().max(z.abs()));
-    floor + (MAX_HEIGHT - floor) * edge
+    (floor + (MAX_HEIGHT - floor) * edge).min(MAX_HEIGHT)
 }
 
 pub fn terrain() -> MeshData {
