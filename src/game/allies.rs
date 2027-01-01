@@ -221,6 +221,7 @@ impl Roe {
 #[derive(Copy, Clone, Debug)]
 pub struct Ally {
     pub pos: Vec2,
+    pub(super) civilian: Option<super::custom::CivilianModel>,
     /// Where it was a frame ago.
     pub was: Vec2,
     pub yaw: f32,
@@ -529,6 +530,7 @@ impl Ally {
             taken: false,
             formation_angle: angle,
             selected: false,
+            civilian: None,
             order_pos: None,
             order_y: 0.0,
             lift: 0.0,
@@ -1950,7 +1952,7 @@ impl AllyManager {
     }
 
     /// Renders articulated friendly soldiers with blue-gray fatigues.
-    pub fn render(&self, renderer: &mut Renderer, world: &World) {
+    pub(super) fn render(&self, renderer: &mut Renderer, world: &World, workshop: &super::workshop::Workshop, editing: bool) {
         for (i, ally) in self.allies.iter().enumerate() {
             // The dead with a ragdoll are drawn with the others: `Limp`.
             if ally.hidden() || ally.limp.is_some() || ally.thrown.drawn() || ally.carried.is_some_and(|c| c.unseen) {
@@ -1977,6 +1979,13 @@ impl AllyManager {
                 );
             }
 
+            if let Some(civilian) = ally.civilian {
+                if editing || (ally.is_up() && ally.seat.is_none() && ally.crouch < 0.1 && ally.prone < 0.1
+                    && workshop.draw_moving_civilian(renderer, civilian, ground, ally.yaw, ally.velocity().length()))
+                {
+                    continue;
+                }
+            }
             let pose = self.pose(i, ground);
             let (weapon, stride) = (pose.weapon, pose.stride);
             // Aboard there is no ground to step on

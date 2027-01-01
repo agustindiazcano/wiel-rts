@@ -83,6 +83,7 @@ pub enum Act {
     /// The window shows what the agent sees.
     Follow,
     Health,
+    Owner,
     Gun,
     Mags,
     Grenades,

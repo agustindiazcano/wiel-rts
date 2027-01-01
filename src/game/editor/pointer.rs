@@ -385,6 +385,16 @@ impl Editor {
                 self.change_gear(world, has_gun, |g| g.turn_gun(back));
                 self.commit(world);
             }
+            Act::Owner => {
+                let owner = self.picks.iter().find_map(|pick| {
+                    let Pick::Mark(index) = *pick else { return None };
+                    let mark = world.made.as_ref()?.plan.marks.get(index)?;
+                    mark.kind.can_assign_player().then_some(mark.owner.next(back))
+                });
+                if let Some(owner) = owner {
+                    self.set_unit_owner(world, owner);
+                }
+            }
             Act::Name | Act::Search | Act::Brief => self.begin_typing(world, act),
             Act::Slot(k) => {
                 if !self.risky() {
@@ -444,6 +454,18 @@ impl Editor {
                 f(&mut m.gear);
             }
         });
+    }
+
+    pub(crate) fn set_unit_owner(&mut self, world: &mut World, owner: crate::game::custom::UnitOwner) -> bool {
+        let mut assigned = false;
+        self.change_marks(world, |_, mark| {
+            if mark.kind.can_assign_player() {
+                mark.owner = owner;
+                assigned = true;
+            }
+        });
+        self.commit(world);
+        assigned
     }
 
     /// Moves a slider to `at`, from 0 to 1 on both axes.
@@ -779,7 +801,24 @@ mod tests {
         let sets = acts.iter().filter(|a| matches!(a, Act::Set(_))).count();
         assert!(sets == SETTINGS.len() && (0..dials::PRESETS.len()).all(|k| acts.contains(&Act::Preset(k))));
         assert!((0..rules::FOES.len()).all(|k| acts.contains(&Act::Weight(k)) && acts.contains(&Act::Boss(k)) && acts.contains(&Act::From(k))));
-        assert!([Act::Health, Act::Gun, Act::Mags, Act::Grenades, Act::Medkits, Act::Brief, Act::Name].iter().all(|a| acts.contains(a)));
+        assert!([Act::Owner, Act::Health, Act::Gun, Act::Mags, Act::Grenades, Act::Medkits, Act::Brief, Act::Name].iter().all(|a| acts.contains(a)));
+    }
+
+    #[test]
+    fn civilian_player_choice_can_be_undone() {
+        use crate::game::custom::UnitOwner;
+
+        let mut world = made();
+        let mut editor = Editor { active: true, ..Editor::default() };
+        editor.place(&mut world, kind_named("civilian_female").unwrap(), Vec2::ZERO, 0.0);
+        let owner = |world: &World| world.made.as_ref().unwrap().plan.marks[0].owner;
+        assert_eq!(owner(&world), UnitOwner::Default);
+        editor.act(&mut world, Act::Owner, false);
+        assert_eq!(owner(&world), UnitOwner::Player);
+        editor.act(&mut world, Act::Owner, false);
+        assert_eq!(owner(&world), UnitOwner::Enemy);
+        editor.undo(&mut world);
+        assert_eq!(owner(&world), UnitOwner::Player);
     }
 
     /// One undo for each action, whatever it was about.

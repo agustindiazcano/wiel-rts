@@ -184,6 +184,7 @@ commands (one per line, '#' comments):
   make raise|lower|smooth|level|rough|lake|river|dry X Z [RADIUS SECONDS X2 Z2]   |  make sea X Z  |  make water up|down
   agent apply|check FILE|undo|map|assets|selection|allow on|off|link   layer of the agent on the map that is edited
   make paint GROUND [X Z ...]  |  make set NAME VALUE  |  make unit NAME X Z [YAW]  |  make info
+  make player default|player|enemy   assigns the selected human units
   editor add NAME X Z [TURN] [SCALE]   place a model of the palette and select it
   editor select N | move X Z | turn RADIANS | scale K | info   change prop N
   menu main|open|graphics|close | restart | quit";
@@ -1786,7 +1787,7 @@ fn agent_command(parts: &[&str], game: &mut Game) {
 
 /// Maps made in the editor: `make` creates one, and changes its ground, settings and units.
 fn make_command(parts: &[&str], game: &mut Game) {
-    use crate::game::custom::{dials::PRESETS, kind_named, plain, Ground, Recipe, Shape, Size, BRIEF, NAME};
+    use crate::game::custom::{dials::PRESETS, kind_named, plain, Ground, Recipe, Shape, Size, UnitOwner, BRIEF, NAME};
     use crate::game::editor::tools::Tool;
     let num = |i: usize| parts.get(i).and_then(|s| s.parse::<f32>().ok()).filter(|v| v.is_finite());
     let word = |i: usize| parts.get(i).copied().unwrap_or("");
@@ -1882,6 +1883,19 @@ fn make_command(parts: &[&str], game: &mut Game) {
                 }
                 None => println!("[console] unknown unit"),
             },
+            ("player", ..) => {
+                let owner = match word(1) {
+                    "default" => UnitOwner::Default,
+                    "player" => UnitOwner::Player,
+                    "enemy" => UnitOwner::Enemy,
+                    _ => return println!("[console] usage: make player default|player|enemy"),
+                };
+                if editor.set_unit_owner(world, owner) {
+                    println!("[console] selected units assigned to {}", owner.label());
+                } else {
+                    println!("[console] select a human unit to assign its player");
+                }
+            }
             _ => println!("[console] usage: make new N SIZE TERRAIN GROUND [SEED]|info|raise|lower|smooth|level|rough|lake|river|dry X Z [RADIUS SECONDS X2 Z2]|sea X Z|water up|down|paint GROUND [X Z ...]|set NAME VALUE|unit NAME X Z [YAW]|road SURFACE X Z X2 Z2 [WIDTH]|dry all|preset WEATHER|name TEXT|brief TEXT"),
         },
     }

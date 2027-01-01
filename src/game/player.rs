@@ -96,6 +96,7 @@ pub struct Player {
     pub walking: bool,
     pub inventory: Inventory,
     pub outfit: Outfit,
+    pub(super) civilian: Option<super::custom::CivilianModel>,
     /// The first person looks from behind the shoulder, with the body in sight.
     pub behind: bool,
     /// Hull of the exosuit that takes the blows, and the meters that it adds to the eyes.
@@ -268,6 +269,7 @@ impl Player {
             walking: false,
             inventory,
             outfit: Outfit::Officer,
+            civilian: None,
             behind: false,
             hull: 0.0,
             tall: 0.0,
@@ -350,6 +352,7 @@ impl Player {
     }
 
     pub fn reset(&mut self) {
+        self.civilian = None;
         self.aboard = None;
         self.riding = false;
         if self.role.take().is_some() {
@@ -437,6 +440,7 @@ impl Player {
     /// level belong to whoever commands.
     pub fn trade_places(&mut self, a: &mut Ally) {
         let mut left = Ally::new(self.role.unwrap_or(Role::Rifleman), self.position, self.yaw, a.formation_angle);
+        left.civilian = self.civilian;
         (left.hp, left.max_hp, left.weapon, left.outfit, left.gender) = (self.hp, self.max_hp, self.own_weapon(), self.outfit, self.outfit.gender());
         left.ammo = self.inventory.rounds(left.weapon);
         left.reload = if left.weapon == self.inventory.active { self.reload_timer } else { 0.0 };
@@ -457,6 +461,7 @@ impl Player {
             self.death_progress = 0.0;
         }
         let mut took = std::mem::replace(a, left);
+        self.civilian = took.civilian;
         took.stow();
 
         let kit = took.kit;

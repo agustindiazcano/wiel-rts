@@ -10,7 +10,7 @@ use wiel_engine::mesh::{build_parallel, OptimizedMesh};
 use wiel_engine::renderer::Renderer;
 
 use super::crafted;
-use super::custom::{Made, Recipe, Season, Waves, What, MOST_MAPS};
+use super::custom::{CivilianModel, CivilianMotion, Made, Recipe, Season, Waves, What, MOST_MAPS};
 use super::custom::{dials, dials::Dial, Blaze, Gear, Kind};
 use super::items::{Item, ItemKind};
 use super::ids::MapId;
@@ -28,8 +28,8 @@ const DEFAULT_SQUAD: usize = 4;
 
 #[derive(Default)]
 pub struct Workshop {
-    civilian_loaded: bool,
-    pub(super) civilian_time: f32,
+    civilian_clips: [Option<[f32; 3]>; 2],
+    pub(super) civilian_time: f64,
     /// Map that `switch_map` opens.
     pub slot: usize,
     /// Every mesh of the game: the renderer takes the whole list when the ground changes. They are some 94 MiB that
@@ -151,11 +151,15 @@ impl Game {
         let mut squad = 0;
         for m in &made.plan.marks {
             let (at, yaw) = (m.pos, m.yaw);
-            match m.kind.what {
-                What::Squad(role) => {
-                    self.allies.post(role, self.world.resolve_circle(at, 0.42), yaw);
-                    squad += 1;
-                    if let (Some(a), true) = (self.allies.allies.last_mut(), m.gear != Gear::default()) {
+            let civilian = if let What::Civilian(model, _) = m.kind.what { Some(model) } else { None };
+            if self.editor.active && civilian.is_some() { continue; }
+            if m.player_owned() {
+                let role = if let What::Squad(role) = m.kind.what { role } else { super::allies::Role::Rifleman };
+                self.allies.post(role, self.world.resolve_circle(at, 0.42), yaw);
+                squad += 1;
+                if let Some(a) = self.allies.allies.last_mut() {
+                    a.civilian = civilian;
+                    if m.gear != Gear::default() {
                         a.max_hp *= m.gear.health as f32 / 100.0;
                         a.hp = a.max_hp;
                         a.stow();
@@ -165,16 +169,24 @@ impl Game {
                         }
                     }
                 }
+                continue;
+            }
+            if m.enemy_owned() && matches!(m.kind.what, What::Civilian(..) | What::Squad(_) | What::Guard) {
+                self.zombies.station(self.world.resolve_circle(at, 0.42), yaw, m.gear.weapon().unwrap_or(WeaponKind::AssaultRifle), Post::Trench);
+                self.zombies.set_last_civilian(civilian);
+                self.zombies.toughen_last(m.gear.health as f32 / 100.0);
+                continue;
+            }
+            match m.kind.what {
                 What::Foe(kind) => self.zombies.settle(self.world.resolve_circle(at, 0.75), kind, CAMP),
                 What::Loose(kind) => {
                     self.loot.drop(Vec3::new(at.x, terrain_height(at.x, at.y), at.y), Item::new(kind));
                 }
                 What::Xeno(kind) => self.zombies.settle_xeno(self.world.resolve_circle(at, 0.75), kind, CAMP),
-                What::Guard => self.zombies.station(self.world.resolve_circle(at, 0.42), yaw, m.gear.weapon().unwrap_or(WeaponKind::AssaultRifle), Post::Trench),
                 What::Ride(kind) => self.vehicles.park(kind, at, yaw),
-                What::Civilian | What::Start | What::Entry | What::Blaze(_) | What::Lamp(_) | What::Structure(_) | What::Nest(_) | What::Goal | What::Whirlpool | What::Building(..) => {}
+                What::Squad(_) | What::Guard | What::Civilian(..) | What::Start | What::Entry | What::Blaze(_) | What::Lamp(_) | What::Structure(_) | What::Nest(_) | What::Goal | What::Whirlpool | What::Building(..) => {}
             }
-            if m.kind.hostile() && !matches!(m.kind.what, What::Nest(_) | What::Entry) {
+            if m.enemy_owned() {
                 self.zombies.toughen_last(m.gear.health as f32 / 100.0);
             }
         }
@@ -191,7 +203,7 @@ impl Game {
         } else if self.world.spawn_points.is_empty() {
             self.find_entries(start);
         }
-        self.zombies.turn_residents(&made_yaws(&self.world));
+        self.zombies.turn_residents(&made_yaws(&self.world, self.editor.active));
         self.set_tables();
         let w = &mut self.workshop;
         (w.passed, w.nest_time, w.fire_time) = (0.0, 2.0, SCORCH);
@@ -532,9 +544,9 @@ fn only_elsewhere() -> impl Iterator<Item = usize> {
 }
 
 /// Where each hostile placed by hand looks, in the order they were placed.
-fn made_yaws(world: &World) -> Vec<f32> {
+fn made_yaws(world: &World, editing: bool) -> Vec<f32> {
     let marks = world.made.iter().flat_map(|m| &m.plan.marks);
-    marks.filter(|m| matches!(m.kind.what, What::Foe(_) | What::Xeno(_) | What::Guard)).map(|m| m.yaw).collect()
+    marks.filter(|m| m.enemy_owned() && !(editing && matches!(m.kind.what, What::Civilian(..)))).map(|m| m.yaw).collect()
 }
 
 /// Texts that the console shows about a map.
@@ -739,43 +751,142 @@ mod tests {
 }
 
 // Slots 0..48 are shared by the studio and texture gallery.
-const CIVILIAN_SLOT: usize = 48;
-const CIVILIAN: &[u8] = include_bytes!("../../assets/characters/civilian.glb");
+const FIRST_CIVILIAN_SLOT: usize = 48;
+const CIVILIAN_ASSETS: [&[u8]; 2] = [
+    include_bytes!("../../assets/characters/civilian.glb"),
+    include_bytes!("../../assets/characters/civilian-female.glb"),
+];
+
+impl CivilianModel {
+    fn asset_index(self) -> usize {
+        match self {
+            Self::Man => 0,
+            Self::Woman => 1,
+        }
+    }
+}
+
+impl CivilianMotion {
+    fn clip_index(self) -> usize {
+        match self {
+            Self::Idle => 0,
+            Self::Walk => 1,
+            Self::Run => 2,
+        }
+    }
+
+    fn for_speed(speed: f32) -> Self {
+        if speed < 0.18 { Self::Idle }
+        else if speed < 3.0 { Self::Walk }
+        else { Self::Run }
+    }
+}
+
+impl Workshop {
+    pub(super) fn draw_moving_civilian(&self, renderer: &mut Renderer, civilian: CivilianModel, feet: Vec3, yaw: f32, speed: f32) -> bool {
+        self.draw_civilian(renderer, civilian, CivilianMotion::for_speed(speed), feet, yaw, 0.0)
+    }
+
+    fn draw_civilian(&self, renderer: &mut Renderer, civilian: CivilianModel, motion: CivilianMotion, feet: Vec3, yaw: f32, offset: f32) -> bool {
+        let index = civilian.asset_index();
+        let Some(durations) = self.civilian_clips[index] else { return false };
+        let center = feet + Vec3::Y * 0.95;
+        let model = glam::Mat4::from_rotation_translation(glam::Quat::from_rotation_y(yaw), feet);
+        let clip = motion.clip_index();
+        let duration = f64::from(durations[clip]);
+        let phase = (self.civilian_time + f64::from(offset)).rem_euclid(duration) as f32;
+        renderer.submit_pbr_asset(FIRST_CIVILIAN_SLOT + index, model, [1.0; 4], Some(phase), clip, center, 1.2);
+        true
+    }
+}
 
 impl Game {
     pub(super) fn prepare_civilian(&mut self, renderer: &mut Renderer) {
-        let needed = self.world.made.as_ref().is_some_and(|map| map.plan.marks.iter().any(|m| m.kind.what == What::Civilian));
-        if needed == self.workshop.civilian_loaded { return; }
-        let asset = needed.then(|| wiel_engine::pbr_asset::PbrAssetData::from_glb(CIVILIAN).expect("embedded civilian"));
-        renderer.set_pbr_asset(CIVILIAN_SLOT, asset.as_ref());
-        self.workshop.civilian_loaded = needed;
+        let mut needed = [false; CIVILIAN_ASSETS.len()];
+        if let Some(map) = self.world.made.as_ref() {
+            for mark in &map.plan.marks {
+                if let What::Civilian(model, _) = mark.kind.what {
+                    needed[model.asset_index()] = true;
+                }
+            }
+        }
+        for (index, (needed, bytes)) in needed.into_iter().zip(CIVILIAN_ASSETS).enumerate() {
+            let clips = &mut self.workshop.civilian_clips[index];
+            if needed == clips.is_some() { continue; }
+            let asset = needed.then(|| wiel_engine::pbr_asset::PbrAssetData::from_glb(bytes).expect("embedded civilian"));
+            *clips = asset.as_ref().map(|asset| std::array::from_fn(|clip| asset.animations[clip].duration));
+            renderer.set_pbr_asset(FIRST_CIVILIAN_SLOT + index, asset.as_ref());
+        }
     }
 
     pub(super) fn draw_civilians(&self, renderer: &mut Renderer, eye: Vec3) {
-        if !self.workshop.civilian_loaded { return; }
+        if self.workshop.civilian_clips.iter().all(Option::is_none) { return; }
         let Some(map) = &self.world.made else { return };
-        for mark in map.plan.marks.iter().filter(|m| m.kind.what == What::Civilian) {
+        for mark in &map.plan.marks {
+            let What::Civilian(civilian, motion) = mark.kind.what else { continue };
+            if !self.editor.active && !mark.owner.is_default() { continue; }
             let p = mark.pos;
-            let center = Vec3::new(p.x, terrain_height(p.x, p.y) + 0.95225, p.y);
+            let feet = Vec3::new(p.x, terrain_height(p.x, p.y), p.y);
+            let center = feet + Vec3::Y * 0.95;
             if eye.distance_squared(center) > 160.0 * 160.0 { continue; }
-            let model = glam::Mat4::from_rotation_translation(glam::Quat::from_rotation_y(mark.yaw), center);
-            let phase = self.workshop.civilian_time + (p.x * 0.73 + p.y * 0.31).rem_euclid(8.0);
-            renderer.submit_pbr_asset(CIVILIAN_SLOT, model, [1.0; 4], Some(phase), 0, center, 1.2);
+            self.workshop.draw_civilian(renderer, civilian, motion, feet, mark.yaw, p.x * 0.73 + p.y * 0.31);
         }
     }
 }
 
 #[test]
 fn civilian_has_a_looping_skeleton_and_round_trips() {
-    let asset = wiel_engine::pbr_asset::PbrAssetData::from_glb(CIVILIAN).unwrap();
-    assert!(asset.skin.is_some() && asset.has_textures());
-    let pose = |t| asset.evaluate_joints(0, Some(t));
-    assert_ne!(pose(0.0), pose(2.0));
-    assert_eq!(pose(0.0), pose(8.0));
-    let (made, bad) = Made::read(0, "made small flat grass 1\nmark civilian 1 2 0.5").unwrap();
+    for bytes in CIVILIAN_ASSETS {
+        let asset = wiel_engine::pbr_asset::PbrAssetData::from_glb(bytes).unwrap();
+        assert_eq!(asset.skin.as_ref().unwrap().joints.len(), 15);
+        assert!(asset.has_textures());
+        assert_eq!(asset.animations.len(), 3);
+        for (index, (clip, name)) in asset.animations.iter().zip(["Idle", "Walk", "Run"]).enumerate() {
+            assert_eq!(clip.name, name);
+            let pose = |t| asset.evaluate_joints(index, Some(t));
+            assert_ne!(pose(0.0), pose(clip.duration * 0.35));
+            assert_eq!(pose(0.0), pose(clip.duration));
+        }
+        assert!(asset.bounds_min.y.abs() < 0.001);
+    }
+    let (mut made, bad) = Made::read(0, "made small flat grass 1\nmark civilian 1 2 0.5\nmark civilian_female_run 2 3 1.5 owner=enemy").unwrap();
     assert_eq!(bad, 0);
+    made.plan.marks[0].own = 1;
+    made.plan.marks[1].own = 2;
     let mut saved = String::new();
     made.write(&mut saved);
-    let mark = Made::read(0, &saved).unwrap().0.plan.marks[0].clone();
-    assert!(mark.kind.what == What::Civilian && mark.yaw == 0.5);
+    let reopened = Made::read(0, &saved).unwrap().0;
+    assert_eq!(reopened.plan.marks[0].kind.what, What::Civilian(CivilianModel::Man, CivilianMotion::Idle));
+    assert_eq!(reopened.plan.marks[0].yaw, 0.5);
+    assert_eq!(reopened.plan.marks[1].kind.what, What::Civilian(CivilianModel::Woman, CivilianMotion::Run));
+    assert!(reopened.plan.marks[1].enemy_owned());
+    use super::custom::folder;
+    let files = folder::write(&made, Vec::new(), 3);
+    let part = |name| files.iter().find(|(part, _)| *part == name).unwrap().1.as_slice();
+    let header = std::str::from_utf8(part(folder::LAYER)).unwrap();
+    let reopened = folder::read(0, header, part(folder::HEIGHTS), part(folder::PAINT)).unwrap();
+    assert!(reopened.bad == 0 && reopened.made.plan.marks == made.plan.marks);
+}
+
+#[test]
+fn civilian_ownership_selects_gameplay_side_and_transfers_control() {
+    use super::custom::{kind_named, Ground, Shape, Size, UnitOwner};
+
+    let mut game = Game::new(1280.0, 720.0);
+    game.create_made(0, Recipe { size: Size::Small, shape: Shape::Flat, ground: Ground::Grass, seed: 1 });
+    let (editor, world) = (&mut game.editor, &mut game.world);
+    editor.plan(world, |plan| assert!(plan.put_named("enemy_waves", "off")));
+    editor.place(world, kind_named("civilian_female").unwrap(), Vec2::new(8.0, 2.0), 0.0);
+    assert!(editor.set_unit_owner(world, UnitOwner::Player));
+    editor.place(world, kind_named("civilian").unwrap(), Vec2::new(-8.0, 2.0), 0.0);
+    assert!(editor.set_unit_owner(world, UnitOwner::Enemy));
+    editor.place(world, kind_named("civilian_run").unwrap(), Vec2::new(0.0, 7.0), 0.0);
+    game.leave_editor();
+    assert_eq!((game.allies.allies.len(), game.zombies.alive_count()), (1, 1));
+    assert_eq!(game.allies.allies[0].civilian, Some(CivilianModel::Woman));
+    game.player_selected = false;
+    game.allies.select_all();
+    game.take_control(true);
+    assert_eq!(game.player.civilian, Some(CivilianModel::Woman));
+    assert_eq!(game.allies.allies[0].civilian, None);
 }

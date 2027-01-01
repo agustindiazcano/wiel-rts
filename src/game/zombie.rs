@@ -1772,6 +1772,12 @@ impl ZombieManager {
         self.guards += 1;
     }
 
+    pub(super) fn set_last_civilian(&mut self, civilian: Option<super::custom::CivilianModel>) {
+        if let Some(flesh) = self.flesh.last_mut() {
+            flesh.civilian = civilian;
+        }
+    }
+
     /// Puts a soldier in a room with the feet at `at`.
     pub fn guard(&mut self, at: Vec3, yaw: f32, arm: WeaponKind) {
         self.station(Vec2::new(at.x, at.z), yaw, arm, Post::Guard);
@@ -4628,7 +4634,7 @@ impl ZombieManager {
         }
     }
 
-    pub fn render(&self, renderer: &mut Renderer, world: &World) {
+    pub(super) fn render(&self, renderer: &mut Renderer, world: &World, workshop: &super::workshop::Workshop, editing: bool) {
         let len = self.death_timer.len();
         for i in 0..len {
             // Whoever has a ragdoll is drawn with the others: `Limp`.
@@ -4690,6 +4696,14 @@ impl ZombieManager {
             let cull_radius = 1.45 * scale;
 
             if self.kind[i] == ZombieKind::Soldier {
+                if let Some(civilian) = self.flesh[i].civilian {
+                    if editing || (death_timer < 0.0 && slung.is_none() && self.flesh[i].crawl < 0.1
+                        && self.flesh[i].lost == 0 && self.mind[i].crouch < 0.1
+                        && workshop.draw_moving_civilian(renderer, civilian, Vec3::new(px, base_y, pz), self.yaw[i], self.velocity(i).length()))
+                    {
+                        continue;
+                    }
+                }
                 let mut pose = self.soldier_pose(i, Vec3::new(px, base_y, pz));
                 if let Some((feet, yaw)) = slung {
                     (pose.ground, pose.haul) = (soldier::shoulder_of(feet, yaw), Some(Hauling::Slung));

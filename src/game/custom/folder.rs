@@ -41,6 +41,8 @@ struct Unit {
     pos: [f32; 2],
     /// Radians.
     yaw: f32,
+    #[serde(default, skip_serializing_if = "UnitOwner::is_default")]
+    owner: UnitOwner,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     hp: Option<u16>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -120,6 +122,7 @@ pub fn write(made: &Made, models: Vec<Model>, next_id: u32) -> Vec<(&'static str
         unit: m.kind.name.into(),
         pos: m.pos.to_array(),
         yaw: m.yaw,
+        owner: m.owner,
         hp: (m.gear.health != Gear::default().health).then_some(m.gear.health),
         gun: m.gear.weapon().map(validate::weapon_code),
         mags: m.gear.mags,
@@ -207,6 +210,10 @@ fn mark_of(u: &Unit) -> Option<Mark> {
         return None;
     }
     let mut m = Mark::new(kind_named(&u.unit)?, Vec2::from(u.pos), u.yaw);
+    if !u.owner.is_default() && !m.kind.can_assign_player() {
+        return None;
+    }
+    m.owner = u.owner;
     m.own = number(&u.id)?;
     m.gear = Gear {
         health: u.hp.unwrap_or(Gear::default().health).clamp(*Gear::HEALTH.start(), *Gear::HEALTH.end()),

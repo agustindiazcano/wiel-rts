@@ -71,6 +71,8 @@ pub struct Entity {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hp: Option<u16>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<crate::game::custom::UnitOwner>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub weapon: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mags: Option<u8>,
@@ -147,6 +149,7 @@ impl Entity {
             mags: None,
             grenades: None,
             medkits: None,
+            owner: None,
             op: None,
             surface: None,
             polygon: None,

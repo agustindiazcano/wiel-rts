@@ -1,0 +1,38 @@
+# Uses an empty --maps directory. Tests the editor previews and playable ownership after reloading.
+gfx photoreal
+fixeddt 0.033333
+make new 1 small flat grass 4
+make set enemy_waves off
+make unit start 0 -9
+make unit civilian -2.6 0
+make unit civilian_female -1.5 0
+make unit civilian_walk -0.45 0
+make unit civilian_female_walk 0.65 0
+make unit civilian_run 1.7 0
+make unit civilian_female_run 2.8 0
+make player player
+make unit civilian 5 4 3.14159
+make player enemy
+cam pose 0.4 3.1 8.0 0.0 2.45 0.0
+frames 12
+screenshot sandbox/out/civilian_players_editor.png
+editor save
+map earth
+frames 2
+map made 1
+make info
+stats
+cam tactical
+select all
+frames 2
+key enter on
+frames 2
+key enter off
+stats
+key w on
+frames 15
+key w off
+stats
+cam pose 4.1 3.1 3.5 2.8 2.5 0.0
+frames 3
+screenshot sandbox/out/civilian_players_play.png

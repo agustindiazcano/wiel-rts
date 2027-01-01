@@ -111,6 +111,7 @@ An agent without MCP can write `agent_layer.json` while the map is open. The gam
 ```
 - Meters; `y` is the height over the ground; `yaw_deg` 0 looks to +Z, and north is -Z.
 - A squad is saved as one `unit` per head, with its `group`. Removing the name of the squad removes them all.
+- Human units accept `"owner": "player"` or `"owner": "enemy"`. Omitting it keeps the unit's default side. For the current selection, the console command is `make player default|player|enemy`.
 - Fields that do not exist are errors. The maps of the game only take `prop`.
 - Shape in `src/game/mapfile/schema.rs`, rules in `validate.rs`.
 

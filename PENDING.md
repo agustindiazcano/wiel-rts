@@ -15,6 +15,12 @@
 ## Repository sync (2027-01-01)
 
 - [x] Update the local `main` checkout to `2361cdf` and reapply the existing working changes. GitHub had no open pull requests.
+- [x] Fast-forward local `main` to `85babdb` and verify that all GitHub Actions jobs passed.
+
+## Civilian rig prototypes
+
+- [x] Rig both source civilians and export in-place Idle, Walk, and Run loops. Keep the prototypes in `3d-models/civilian/rigged/`.
+- [x] Add the civilian rigs to the map editor and save player or enemy ownership for human units. See [the sandbox tour](sandbox/civilian_players_tour.txt).
 
 ## Performance on shared memory (2026-12-31)
 
