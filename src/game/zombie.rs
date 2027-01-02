@@ -360,6 +360,12 @@ struct Mind {
     concealed: bool,
     /// Assigned interior building window post (`TOWN` / `SNOW TOWN` / `AMOEBA`) for enemy soldiers.
     window_post: Option<Vec3>,
+    /// Active swimming stance for humanoid `ZombieKind::Soldier` (`None` on dry land).
+    swim: Option<crate::game::player::Stance>,
+    /// Smoothed 3D swim velocity pitch in radians.
+    swim_pitch: f32,
+    /// Autonomous `<30%` oxygen safety override (ascends straight to surface until `>= 85%`).
+    urgent_surface: bool,
 }
 
 /// Seconds between two looks of a hostile.
@@ -1591,7 +1597,7 @@ impl ZombieManager {
                 let harpy = (0.06 + 0.04 * w).min(0.22);
                 pick(rng.gen(), &[(worm, ZombieKind::Worm), (sower, ZombieKind::Sower), (harpy, ZombieKind::Harpy), (0.28, ZombieKind::Amalgam), (0.18, ZombieKind::Runner)], ZombieKind::Shambler)
             }
-            MapId::EarthOutpost | MapId::StationTest | MapId::WallStreet | MapId::BigCity | MapId::EmptyCity | MapId::Town | MapId::Carrier | MapId::PhysicsLab | MapId::WaterLab | MapId::GraphicsLab | MapId::EffectsLab | MapId::AnimLab | MapId::ModelLab | MapId::ModelShowcase | MapId::TextureLab | MapId::Custom => match self.wave {
+            MapId::EarthOutpost | MapId::StationTest | MapId::WallStreet | MapId::BigCity | MapId::EmptyCity | MapId::Town | MapId::Carrier | MapId::PhysicsLab | MapId::WaterLab | MapId::GraphicsLab | MapId::EffectsLab | MapId::AnimLab | MapId::ModelLab | MapId::ModelShowcase | MapId::TextureLab | MapId::AirfieldRange | MapId::Custom => match self.wave {
                 1 => ZombieKind::Shambler,
                 2 => {
                     if rng.gen_bool(0.28) {
@@ -3084,7 +3090,69 @@ impl ZombieManager {
                 vel
             };
 
-            let new_pos = self.advance(i, pos, clamped_vel, target.map(|_| target_pos), heap, world, dt);
+            let new_pos = if kind == ZombieKind::Soldier
+                && world.map_id != MapId::Devonian
+                && !self.storeys
+                && (self.mind[i].swim.is_some()
+                    || world
+                        .water_sample(pos + clamped_vel * dt)
+                        .is_some_and(|w| w.swimmable && w.depth < 12.0))
+            {
+                let p = world.resolve_circle_swimmable(pos + clamped_vel * dt, radius, f32::NEG_INFINITY);
+                if let Some(water) = world.water_sample(p).filter(|w| w.swimmable && w.depth >= 0.85) {
+                    let base = terrain_height(p.x, p.y);
+                    let feet_y = base + self.lift[i];
+                    let surface_feet = (water.surface_y - 1.25).max(water.bed_y);
+                    let max_feet = (water.surface_y - 0.75).max(water.bed_y);
+                    let floor = (water.bed_y + 0.25).min(max_feet);
+                    let prev_y = if self.mind[i].swim.is_some() { feet_y } else { feet_y.clamp(floor, max_feet) };
+                    let oxygen = self.flesh[i].harm.status.breath();
+                    let submerged_before = prev_y < surface_feet - 0.20;
+                    if self.mind[i].urgent_surface {
+                        if oxygen >= crate::game::allies::OXYGEN_SAFE_RESUME {
+                            self.mind[i].urgent_surface = false;
+                        }
+                    } else if submerged_before && oxygen < crate::game::allies::OXYGEN_URGENT_SURFACE {
+                        self.mind[i].urgent_surface = true;
+                    }
+                    let dy = (surface_feet - prev_y).clamp(-2.4 * dt, 2.4 * dt);
+                    let new_y = (prev_y + dy).clamp(floor, max_feet);
+                    self.lift[i] = new_y - base;
+                    let submerged = new_y < surface_feet - 0.20;
+                    self.mind[i].swim = Some(if submerged {
+                        crate::game::player::Stance::SwimDive
+                    } else {
+                        crate::game::player::Stance::SwimSurface
+                    });
+                    let vy = (new_y - prev_y) / dt.max(0.001);
+                    let target_pitch = if submerged {
+                        vy.atan2(clamped_vel.length().max(0.25)).clamp(-1.134, 1.134)
+                    } else {
+                        0.0
+                    };
+                    self.mind[i].swim_pitch += (target_pitch - self.mind[i].swim_pitch) * (1.0 - (-8.0 * dt).exp());
+                    let sub_depth = if submerged {
+                        (water.surface_y - new_y).max(crate::game::harm::SWIM_DEPTH)
+                    } else {
+                        0.0
+                    };
+                    self.flesh[i].harm.status.submerge(dt, sub_depth);
+                } else {
+                    if self.mind[i].swim.take().is_some() {
+                        self.mind[i].swim_pitch = 0.0;
+                        self.mind[i].urgent_surface = false;
+                        self.lift[i] = 0.0;
+                    }
+                    self.flesh[i].harm.status.submerge(dt, 0.0);
+                }
+                p
+            } else {
+                if self.mind[i].swim.take().is_some() {
+                    self.mind[i].swim_pitch = 0.0;
+                    self.mind[i].urgent_surface = false;
+                }
+                self.advance(i, pos, clamped_vel, target.map(|_| target_pos), heap, world, dt)
+            };
             self.vel_x[i] = clamped_vel.x;
             self.vel_z[i] = clamped_vel.y;
             self.pos_x[i] = new_pos.x;
@@ -4709,7 +4777,15 @@ impl ZombieManager {
                     (pose.ground, pose.haul) = (soldier::shoulder_of(feet, yaw), Some(Hauling::Slung));
                 }
                 let blow = if death_timer < 0.0 { (self.flesh[i].jolt.mark, jolt::swing(self.hit_flash[i]) * (1.0 - self.flesh[i].crawl)) } else { (0, 0.0) };
-                if let Some(moves) = self.rifle_moves[i].as_deref().filter(|_| self.flesh[i].lost == 0 && self.mind[i].leap.is_none()) {
+                if let Some(swim_stance) = self.mind[i].swim.filter(|_| death_timer < 0.0 && slung.is_none()) {
+                    soldier::submit_swimming(
+                        renderer,
+                        &pose,
+                        swim_stance,
+                        self.mind[i].swim_pitch,
+                        self.rifle_moves[i].as_deref().filter(|_| self.flesh[i].lost == 0),
+                    );
+                } else if let Some(moves) = self.rifle_moves[i].as_deref().filter(|_| self.flesh[i].lost == 0 && self.mind[i].leap.is_none()) {
                     soldier::submit_maimed_moving(renderer, &pose, 0, blow, moves);
                 } else {
                     if let Some(moves) = self.rifle_moves[i].as_deref() {

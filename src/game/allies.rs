@@ -81,6 +81,15 @@ const TOSS_TIME: f32 = 0.8;
 pub const ALLY_ROOF: f32 = 2.0;
 pub const ALLY_ROOF_RANGE: f32 = 80.0;
 const GOLDEN_ANGLE: f32 = 2.399_963_1;
+/// Minimum water depth (m) for allies to transition from wading to swimming.
+const SWIM_MIN_DEPTH: f32 = 0.85;
+const SWIM_SURFACE_SPEED: f32 = 2.8;
+const SWIM_SPRINT_SPEED: f32 = 3.2;
+const SWIM_DIVE_SPEED: f32 = 2.5;
+const SWIM_VERT_SPEED: f32 = 2.4;
+/// Autonomous oxygen safety thresholds: below 30% breath, ascend straight to the surface until >= 85%.
+pub const OXYGEN_URGENT_SURFACE: f32 = 0.30;
+pub const OXYGEN_SAFE_RESUME: f32 = 0.85;
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum Role {
@@ -249,6 +258,12 @@ pub struct Ally {
     /// The pose on its way to `stance`.
     pub crouch: f32,
     pub prone: f32,
+    /// World Y elevation of the feet while swimming or diving.
+    pub swim_y: f32,
+    /// Smoothed 3D swim velocity pitch in radians (`[-1.134, 1.134]`, positive = ascending).
+    pub swim_pitch: f32,
+    /// Autonomous oxygen safety override: ascends straight to surface when breath < 30% until >= 85%.
+    pub urgent_surface: bool,
     /// Flashlight on.
     pub light: bool,
     /// Told to hurry to its order.
@@ -517,6 +532,9 @@ impl Ally {
             stance: Stance::Standing,
             crouch: 0.0,
             prone: 0.0,
+            swim_y: 0.0,
+            swim_pitch: 0.0,
+            urgent_surface: false,
             light: false,
             run: false,
             walk: false,
@@ -1440,9 +1458,11 @@ impl AllyManager {
                 crate::game::squad::arsenal::swap_to(ally, next_w);
             }
             if lying || ally.seat.is_some() || ally.boarding.is_some() || errand.is_some() || patient_pos.is_some() || ally.strays(player_pos, LEFT_BEHIND) && !quiet {
-                ally.stance = if kneels { Stance::Crouched } else { Stance::Standing };
+                if !ally.stance.is_swimming() || lying || ally.seat.is_some() {
+                    ally.stance = if kneels { Stance::Crouched } else { Stance::Standing };
+                }
             }
-            if ally.harm.crippled() && !lying && ally.seat.is_none() {
+            if ally.harm.crippled() && !lying && ally.seat.is_none() && !ally.stance.is_swimming() {
                 ally.stance = Stance::Prone;
             }
             let ease = 1.0 - (-9.0 * dt).exp();
@@ -1473,6 +1493,9 @@ impl AllyManager {
                 Stance::Standing => gait::RUN * ally.breath.legs(),
                 Stance::Crouched => gait::CROUCH,
                 Stance::Prone => gait::CRAWL,
+                Stance::SwimSurface if ally.breath.can_sprint() => SWIM_SPRINT_SPEED,
+                Stance::SwimSurface => SWIM_SURFACE_SPEED,
+                Stance::SwimDive => SWIM_DIVE_SPEED,
             } * infection::pace(ally.load) * ally.harm.status.pace() * if ally.rush > 0.0 { RUSH_SPEED } else { 1.0 };
             top_speed = errand.map_or(top_speed, |e| top_speed.min(e.2));
             // Decide whether this soldier wants to aim down sights (stationary or walking only) or hip-fire.
@@ -1481,7 +1504,7 @@ impl AllyManager {
             let dist_to_player = ally.pos.distance(player_pos);
             let behind = if ally.tied() { dist_to_player > CATCH_UP || !self.squad.leader_strolls() && dist_to_player > 4.5 } else { ally.strays(player_pos, 4.5) };
             let busy_moving = behind || ally.run || ally.brain.flees || (ally.brain.goal.moves() && !ally.brain.supporting) || errand.is_some() || patient_pos.is_some();
-            let can_engage = !quiet && ally.may_fire();
+            let can_engage = !quiet && ally.may_fire() && !ally.stance.is_swimming();
             let wants_aim = can_engage
                 && !busy_moving
                 && ally.reload <= 0.0
@@ -1603,8 +1626,14 @@ impl AllyManager {
                     let desired_speed = (goal_dist * 3.0).min(max_speed);
                     let (feet, y) = (ally.feet(), ally.order_y);
                     wanted = Some(goal);
-                    let way = if nav.clear_to(feet, over(goal, y)) { goal } else { ally.order_center };
-                    nav.steer_to(feet, over(way, y)) * desired_speed
+                    let open_water = (ally.stance.is_swimming() || nav.is_blocked(goal))
+                        && world.water_sample(goal).is_some_and(|w| w.swimmable);
+                    if open_water {
+                        to_goal.normalize_or_zero() * desired_speed
+                    } else {
+                        let way = if nav.clear_to(feet, over(goal, y)) { goal } else { ally.order_center };
+                        nav.steer_to(feet, over(way, y)) * desired_speed
+                    }
                 } else {
                     Vec2::ZERO
                 }
@@ -1627,7 +1656,9 @@ impl AllyManager {
                 let player_dist = ally.apart(player_pos, leader.y);
 
                 let feet = ally.feet();
-                let open = nav.clear_to(feet, up(slot_pos, leader.y));
+                let leader_water = world.water_sample(player_pos).is_some_and(|w| w.swimmable && w.depth >= SWIM_MIN_DEPTH);
+                let slot_water = world.water_sample(slot_pos).is_some_and(|w| w.swimmable && w.depth >= SWIM_MIN_DEPTH);
+                let open = nav.clear_to(feet, up(slot_pos, leader.y)) || (leader_water && slot_water);
                 // A place inside a wall: stay close to the player instead of on top of them.
                 if slot_dist > 0.35 && (open || player_dist > 2.4) {
                     let max_speed = if player_dist > CATCH_UP {
@@ -1640,7 +1671,13 @@ impl AllyManager {
                     let desired_speed = (slot_dist * 2.6).min(max_speed);
                     let way = if open { slot_pos } else { player_pos };
                     wanted = Some(way);
-                    nav.steer_to(feet, up(way, leader.y)) * desired_speed
+                    // Direct 3D open-ocean steering when swimming or following a player in open water.
+                    let open_water = ally.stance.is_swimming() || (leader_water && nav.is_blocked(way));
+                    if open_water {
+                        (way - ally.pos).normalize_or_zero() * desired_speed
+                    } else {
+                        nav.steer_to(feet, up(way, leader.y)) * desired_speed
+                    }
                 } else {
                     Vec2::ZERO
                 }
@@ -1726,16 +1763,109 @@ impl AllyManager {
                 (self.velocities[i], ally.vel) = (clamped_vel, clamped_vel);
                 continue;
             }
-            ally.pos = world.settle(next, ALLY_RADIUS, feet);
-            if world.town.is_some() || world.city.is_some() {
-                ally.lift = world.tread(ally.pos, feet, dt) - terrain_height(ally.pos.x, ally.pos.y);
+            let target_in_water = ally.order_pos.map_or(
+                world.water_sample(player_pos).is_some_and(|w| w.swimmable && w.depth >= SWIM_MIN_DEPTH),
+                |o| world.water_sample(o).is_some_and(|w| w.swimmable && w.depth >= SWIM_MIN_DEPTH),
+            );
+            let cur_water = world.water_sample(ally.pos).filter(|w| w.swimmable && w.depth >= SWIM_MIN_DEPTH);
+            let next_water = world.water_sample(next).filter(|w| w.swimmable && w.depth >= SWIM_MIN_DEPTH);
+            let allow_swim = world.map_id != crate::game::ids::MapId::Devonian
+                && world.town.is_none()
+                && !world.indoors(ally.feet())
+                && (ally.stance.is_swimming() || cur_water.is_some() || (target_in_water && next_water.is_some()));
+            if allow_swim {
+                ally.pos = if cur_water.is_some() || next_water.is_some() {
+                    world.clear_of_walls(next, ALLY_RADIUS)
+                } else {
+                    world.resolve_circle_swimmable(next, ALLY_RADIUS, f32::NEG_INFINITY)
+                };
+                if let Some(water) = world.water_sample(ally.pos).filter(|w| w.swimmable && w.depth >= SWIM_MIN_DEPTH) {
+                    let base = terrain_height(ally.pos.x, ally.pos.y);
+                    let surface_feet = (water.surface_y - 1.25).max(water.bed_y);
+                    let max_feet = (water.surface_y - 0.75).max(water.bed_y);
+                    let floor = (water.bed_y + 0.25).min(max_feet);
+                    if !ally.stance.is_swimming() && feet > water.surface_y + 0.35 {
+                        // Plunging off an elevated deck (e.g. aircraft carrier) into water under gravity.
+                        let drop_y = (feet - 12.0 * dt).max(surface_feet);
+                        ally.swim_y = drop_y;
+                        ally.lift = drop_y - base;
+                        if drop_y <= water.surface_y + 0.10 {
+                            ally.stance = Stance::SwimSurface;
+                        }
+                    } else {
+                        let prev_y = if ally.stance.is_swimming() { ally.swim_y } else { feet.clamp(floor, max_feet) };
+                        let oxygen_ratio = ally.harm.status.breath();
+                        let submerged_before = prev_y < surface_feet - 0.20;
+                        // Critical AI rule: below 30% oxygen underwater, immediately override depth to ascend
+                        // straight to the surface until breath refills to >= 85%.
+                        if ally.urgent_surface {
+                            if oxygen_ratio >= OXYGEN_SAFE_RESUME {
+                                ally.urgent_surface = false;
+                            }
+                        } else if submerged_before && oxygen_ratio < OXYGEN_URGENT_SURFACE {
+                            ally.urgent_surface = true;
+                        }
+                        let target_y = if ally.urgent_surface {
+                            surface_feet
+                        } else if ally.order_pos.is_none()
+                            && errand.is_none()
+                            && patient_pos.is_none()
+                            && leader.y < surface_feet - 0.20
+                        {
+                            leader.y.clamp(floor, max_feet)
+                        } else {
+                            surface_feet
+                        };
+                        let dy = (target_y - prev_y).clamp(-SWIM_VERT_SPEED * dt, SWIM_VERT_SPEED * dt);
+                        let new_y = (prev_y + dy).clamp(floor, max_feet);
+                        ally.swim_y = new_y;
+                        ally.lift = new_y - base;
+                        let submerged = new_y < surface_feet - 0.20
+                            || (!ally.urgent_surface && target_y < surface_feet - 0.20 && new_y < surface_feet - 0.05);
+                        ally.stance = if submerged { Stance::SwimDive } else { Stance::SwimSurface };
+                        let vy = (new_y - prev_y) / dt.max(0.001);
+                        let target_pitch = if submerged {
+                            vy.atan2(clamped_vel.length().max(0.25)).clamp(-1.134, 1.134)
+                        } else {
+                            0.0
+                        };
+                        ally.swim_pitch += (target_pitch - ally.swim_pitch) * (1.0 - (-8.0 * dt).exp());
+                        let sub_depth = if submerged {
+                            (water.surface_y - new_y).max(crate::game::harm::SWIM_DEPTH)
+                        } else {
+                            0.0
+                        };
+                        ally.harm.status.submerge(dt, sub_depth);
+                    }
+                } else {
+                    if ally.stance.is_swimming() {
+                        ally.stance = Stance::Standing;
+                        ally.swim_pitch = 0.0;
+                        ally.urgent_surface = false;
+                        ally.lift = 0.0;
+                    }
+                    ally.harm.status.submerge(dt, 0.0);
+                }
+            } else {
+                ally.pos = world.settle(next, ALLY_RADIUS, feet);
+                if world.town.is_some() || world.city.is_some() {
+                    ally.lift = world.tread(ally.pos, feet, dt) - terrain_height(ally.pos.x, ally.pos.y);
+                }
+                if ally.stance.is_swimming() {
+                    ally.stance = Stance::Standing;
+                    ally.swim_pitch = 0.0;
+                    ally.urgent_surface = false;
+                }
+                ally.harm.status.submerge(dt, 0.0);
             }
             self.velocities[i] = clamped_vel;
             ally.vel = clamped_vel;
 
             let speed = clamped_vel.length();
             ally.breath.go(dt, speed, gait::FULL);
-            if speed > 0.30 {
+            if ally.stance.is_swimming() {
+                ally.walk_phase += dt * (1.8 + speed * 1.35);
+            } else if speed > 0.30 {
                 ally.walk_phase += dt * speed * gait::cadence(speed);
             }
             // Advance queued waypoints when the current order is reached.
@@ -1988,10 +2118,20 @@ impl AllyManager {
             }
             let pose = self.pose(i, ground);
             let (weapon, stride) = (pose.weapon, pose.stride);
-            // Aboard there is no ground to step on
-            let weapon_mat = match self.moves.get(i).filter(|_| ally.seat.is_none()) {
-                Some(moves) => soldier::submit_moving(renderer, &pose, moves),
-                None => soldier::submit_soldier(renderer, &pose),
+            // Aboard there is no ground to step on; in water use procedural swim/dive animation.
+            let weapon_mat = if ally.stance.is_swimming() {
+                soldier::submit_swimming(
+                    renderer,
+                    &pose,
+                    ally.stance,
+                    ally.swim_pitch,
+                    self.moves.get(i).filter(|_| ally.seat.is_none()),
+                )
+            } else {
+                match self.moves.get(i).filter(|_| ally.seat.is_none()) {
+                    Some(moves) => soldier::submit_moving(renderer, &pose, moves),
+                    None => soldier::submit_soldier(renderer, &pose),
+                }
             };
 
             if weapon == WeaponKind::Gatling {
@@ -2303,5 +2443,89 @@ mod tests {
         let aimed = measure(FirePosture::Aimed);
         let hip = measure(FirePosture::Hip);
         assert!(aimed < hip * 0.75, "expected aimed error ({aimed:.4}) << hip error ({hip:.4})");
+    }
+
+    #[test]
+    fn ally_swims_and_dives_following_player_in_open_ocean() {
+        crate::game::models::set_ground_profile(crate::game::models::GroundProfile::Carrier);
+        let world = World::generate(MapId::Carrier);
+        let mut nav = Nav::new(&world);
+        let mut zombies = ZombieManager::new();
+        zombies.to_spawn = 0;
+        let mut squad = AllyManager::new();
+        // Place ally in open ocean (beyond coastal nav grid) following a swimming player.
+        squad.post(Role::Rifleman, Vec2::new(-85.0, 40.0), 0.0);
+        squad.allies[0].lift = -1.25 - terrain_height(-85.0, 40.0);
+        let mut shots = Vec::new();
+        // Player swimming at surface in open ocean at (-95, 40).
+        let surface_leader = Leader { pos: Vec2::new(-95.0, 40.0), y: -1.25, health: 1.0, load: 0.0 };
+        for _ in 0..90 {
+            squad.update(0.02, surface_leader, &world, &zombies, &mut nav, &mut shots);
+        }
+        let a = &squad.allies[0];
+        assert_eq!(a.stance, Stance::SwimSurface, "expected SwimSurface following surface player");
+        assert!(a.pos.x < -88.0, "expected ally to steer through open ocean toward player, got {}", a.pos);
+
+        // Player dives to y = -5.0: ally should transition into SwimDive and descend to match depth.
+        let diving_leader = Leader { pos: Vec2::new(-95.0, 40.0), y: -5.0, health: 1.0, load: 0.0 };
+        for _ in 0..120 {
+            squad.update(0.02, diving_leader, &world, &zombies, &mut nav, &mut shots);
+        }
+        let a = &squad.allies[0];
+        assert_eq!(a.stance, Stance::SwimDive, "expected SwimDive when following diving player");
+        assert!(a.swim_y < -3.5, "expected ally to dive toward player depth -5.0, got {}", a.swim_y);
+    }
+
+    #[test]
+    fn ally_urgent_surface_overrides_dive_below_30_percent_oxygen_until_85_percent() {
+        crate::game::models::set_ground_profile(crate::game::models::GroundProfile::Carrier);
+        let world = World::generate(MapId::Carrier);
+        let mut nav = Nav::new(&world);
+        let mut zombies = ZombieManager::new();
+        zombies.to_spawn = 0;
+        let mut squad = AllyManager::new();
+        squad.post(Role::Rifleman, Vec2::new(-90.0, 40.0), 0.0);
+        // Start submerged at y = -5.0 with 25% oxygen remaining (< 30% threshold).
+        {
+            let a = &mut squad.allies[0];
+            a.stance = Stance::SwimDive;
+            a.swim_y = -5.0;
+            a.lift = -5.0 - terrain_height(-90.0, 40.0);
+            a.harm.status.oxygen_spent = 0.75; // 25% breath left
+        }
+        let diving_leader = Leader { pos: Vec2::new(-90.0, 40.0), y: -5.0, health: 1.0, load: 0.0 };
+        let mut shots = Vec::new();
+        // Tick 1: should immediately trigger urgent_surface and start ascending despite player staying deep.
+        squad.update(0.02, diving_leader, &world, &zombies, &mut nav, &mut shots);
+        assert!(squad.allies[0].urgent_surface, "expected urgent_surface to trigger below 30% oxygen");
+        assert!(squad.allies[0].swim_y > -5.0, "expected ally to ascend toward surface");
+
+        // Advance until ally reaches the surface (~1.6 s to climb 3.75 m at 2.4 m/s).
+        for _ in 0..100 {
+            squad.update(0.02, diving_leader, &world, &zombies, &mut nav, &mut shots);
+        }
+        assert_eq!(squad.allies[0].stance, Stance::SwimSurface, "expected ally to reach surface");
+        assert!(squad.allies[0].urgent_surface, "expected urgent_surface to hold while oxygen < 85%");
+
+        // Keep refilling at surface until urgent_surface clears (at >= 85% breath).
+        let mut cleared = false;
+        for _ in 0..200 {
+            squad.update(0.02, diving_leader, &world, &zombies, &mut nav, &mut shots);
+            if !squad.allies[0].urgent_surface {
+                assert!(
+                    squad.allies[0].harm.status.breath() >= OXYGEN_SAFE_RESUME - 0.01,
+                    "urgent_surface cleared too early at breath={}",
+                    squad.allies[0].harm.status.breath()
+                );
+                cleared = true;
+                break;
+            }
+        }
+        assert!(cleared, "expected urgent_surface to clear once breath refilled to >= 85%");
+        // Now ally should smoothly resume diving back toward the player!
+        for _ in 0..60 {
+            squad.update(0.02, diving_leader, &world, &zombies, &mut nav, &mut shots);
+        }
+        assert_eq!(squad.allies[0].stance, Stance::SwimDive, "expected ally to resume diving after breath recovery");
     }
 }

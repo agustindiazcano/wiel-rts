@@ -70,6 +70,15 @@ pub enum Stance {
     Standing,
     Crouched,
     Prone,
+    SwimSurface,
+    SwimDive,
+}
+
+impl Stance {
+    #[inline]
+    pub fn is_swimming(self) -> bool {
+        matches!(self, Self::SwimSurface | Self::SwimDive)
+    }
 }
 
 /// Meters that somebody hidden behind a tall wall keeps to the end of it.
@@ -137,6 +146,14 @@ pub struct Player {
     /// The pose on its way to `stance`.
     crouch: f32,
     pub(super) prone: f32,
+    /// Smoothed 3D swim velocity pitch in radians (`[-1.134, 1.134]`, positive = ascending).
+    pub swim_pitch: f32,
+    bubble_timer: f32,
+    ripple_timer: f32,
+    /// Queued underwater rising air-bubble emission point (mouth/head world pos) for `mod.rs` to drain.
+    pub pending_bubble: Option<Vec3>,
+    /// Queued surface swim ripple emission point (water surface world pos) for `mod.rs` to drain.
+    pub pending_ripple: Option<Vec3>,
     /// Carries too much to run, and how much it slows down.
     pub burdened: bool,
     /// Part of its speed left with what it carries in its hands, or drags. Below 1 it cannot run.
@@ -299,6 +316,11 @@ impl Player {
             stance: Stance::Standing,
             crouch: 0.0,
             prone: 0.0,
+            swim_pitch: 0.0,
+            bubble_timer: 0.0,
+            ripple_timer: 0.0,
+            pending_bubble: None,
+            pending_ripple: None,
             burdened: false,
             haul_pace: 1.0,
             pinned: 0.0,
@@ -446,6 +468,8 @@ impl Player {
         left.reload = if left.weapon == self.inventory.active { self.reload_timer } else { 0.0 };
         (left.breath, left.walk) = (self.breath, self.walking);
         left.stance = self.stance;
+        left.swim_pitch = self.swim_pitch;
+        left.swim_y = self.world_pos().y;
         (left.load, left.harm) = (self.load, self.harm);
         left.light = self.light == Some(true);
         left.lift = self.height;
@@ -476,6 +500,7 @@ impl Player {
         (self.breath, self.walking) = (took.breath, took.walk);
         self.land();
         self.stance = took.stance;
+        self.swim_pitch = took.swim_pitch;
         self.light = took.light.then_some(true);
         (self.load, self.harm, self.torn) = (took.load, took.harm, false);
         (self.crouch, self.prone, self.height) = (took.crouch, took.prone, took.lift);
@@ -766,6 +791,16 @@ impl Player {
         (self.grab, self.perch) = (None, None);
         (self.wall, self.out, self.tilt) = (None, 0.0, 0.0);
         self.stance = Stance::Standing;
+        self.swim_pitch = 0.0;
+        self.bubble_timer = 0.0;
+        self.ripple_timer = 0.0;
+        self.pending_bubble = None;
+        self.pending_ripple = None;
+    }
+
+    /// Drains queued underwater air-bubble and surface ripple emission points for VFX/water-contact hooks.
+    pub fn take_swim_fx(&mut self) -> (Option<Vec3>, Option<Vec3>) {
+        (self.pending_bubble.take(), self.pending_ripple.take())
     }
 
     /// Gets into a vehicle, on its feet and with nothing in between.
@@ -786,7 +821,7 @@ impl Player {
         if self.wall.is_some_and(|w| w.is_low() || stance == Stance::Prone) {
             self.leave_wall();
         }
-        if self.alive && !self.airborne {
+        if self.alive && !self.airborne && !self.stance.is_swimming() {
             self.stance = if self.stance == stance { Stance::Standing } else { stance };
         }
     }
@@ -869,6 +904,9 @@ impl Player {
     }
 
     fn jump(&mut self) {
+        if self.stance.is_swimming() {
+            return;
+        }
         if self.stance != Stance::Standing {
             self.stance = Stance::Standing;
             return;
@@ -1063,10 +1101,38 @@ impl Player {
         };
         self.velocity = (at - self.position) / dt.max(0.001);
         self.position = at;
+        let prev_pitch = self.swim_pitch;
+        let prev_bubble = self.bubble_timer;
+        let prev_ripple = self.ripple_timer;
         self.land();
         let clamped_y = y.clamp(floor.min(max_feet), max_feet);
         self.height = clamped_y - base;
-        self.stance = Stance::Standing;
+        let submerged = clamped_y < surface_feet - 0.20 || (vertical < 0.0 && clamped_y < surface_feet - 0.05);
+        self.stance = if submerged { Stance::SwimDive } else { Stance::SwimSurface };
+        let vy = (clamped_y - start_y) / dt.max(0.001);
+        let target_pitch = if submerged {
+            vy.atan2(self.velocity.length().max(0.25)).clamp(-1.134, 1.134)
+        } else {
+            0.0
+        };
+        self.swim_pitch = prev_pitch + (target_pitch - prev_pitch) * (1.0 - (-8.0 * dt).exp());
+        if submerged {
+            self.bubble_timer = prev_bubble + dt;
+            if self.bubble_timer >= 0.42 {
+                self.bubble_timer -= 0.42;
+                let fwd = self.forward_xz();
+                self.pending_bubble = Some(self.eye_world_pos() + Vec3::new(fwd.x * 0.14, -0.05, fwd.y * 0.14));
+            }
+            self.ripple_timer = 0.0;
+        } else {
+            let interval = if self.velocity.length_squared() > 0.25 { 0.28 } else { 0.55 };
+            self.ripple_timer = prev_ripple + dt;
+            if self.ripple_timer >= interval {
+                self.ripple_timer -= interval;
+                self.pending_ripple = Some(Vec3::new(at.x, water.surface_y, at.y));
+            }
+            self.bubble_timer = 0.0;
+        }
         self.is_sprinting = sprinting;
         self.dash_timer = 0.0;
         true
@@ -1323,6 +1389,11 @@ impl Player {
         let swimming = drive.is_none() && self.grab.is_none() && !crawls
             && self.swim(dt, move_input, ascend as u8 as f32 - descend as u8 as f32, run, world);
 
+        if !swimming && self.stance.is_swimming() {
+            self.stance = Stance::Standing;
+            self.swim_pitch = 0.0;
+        }
+
         if !swimming && input.is_key_just_pressed(KeyCode::Space) && drive.is_none() {
             if crawls {
                 self.stance = Stance::Crouched;
@@ -1389,6 +1460,8 @@ impl Player {
                 Stance::Standing if self.walking && !wants_sprint => gait::WALK,
                 Stance::Standing => gait::RUN * self.breath.legs(),
                 Stance::Crouched if !crawls => gait::CROUCH,
+                Stance::SwimSurface => 2.8,
+                Stance::SwimDive => 2.5,
                 _ => gait::CRAWL,
             };
             self.breath.go(dt, if has_move { target_speed } else { 0.0 }, self.max_stamina);
@@ -1432,7 +1505,9 @@ impl Player {
         );
 
         let speed = self.velocity.length();
-        if self.airborne {
+        if swimming {
+            self.walk_phase += dt * (1.8 + speed * 1.35);
+        } else if self.airborne {
             // The legs hold the stride until the landing
         } else if speed > 0.35 {
             self.walk_phase += dt * speed * gait::cadence(speed);
@@ -1657,6 +1732,27 @@ impl Player {
             let up = right.cross(fwd).normalize_or(Vec3::Y);
             // Eye space (-right, up, forward): determinant +1 keeps front-face winding.
             let view = Mat4::from_cols((-right).extend(0.0), up.extend(0.0), fwd.extend(0.0), camera.eye_position().extend(1.0));
+            if self.stance.is_swimming() && (self.stance == Stance::SwimDive || self.is_moving || !weapon.is_handgun()) {
+                let ph = self.walk_phase;
+                let hands = if self.stance == Stance::SwimDive {
+                    let reach = ph.cos() * 0.5 + 0.5;
+                    let sweep = ph.sin().max(0.0);
+                    [
+                        Vec3::new(-(0.16 + 0.24 * sweep), -0.22 + 0.14 * reach, 0.28 + 0.24 * reach),
+                        Vec3::new(0.16 + 0.24 * sweep, -0.22 + 0.14 * reach, 0.28 + 0.24 * reach),
+                    ]
+                } else {
+                    let move_k = run.clamp(0.0, 1.0);
+                    let r_a = -ph + std::f32::consts::PI;
+                    let l_a = -ph;
+                    [
+                        Vec3::new(-0.22 - 0.08 * move_k, -0.26 + 0.18 * r_a.sin() * move_k, 0.30 + 0.22 * r_a.cos() * move_k),
+                        Vec3::new(0.22 + 0.08 * move_k, -0.26 + 0.18 * l_a.sin() * move_k, 0.30 + 0.22 * l_a.cos() * move_k),
+                    ]
+                };
+                soldier::submit_bare_hands(renderer, view, hands, self.outfit, lerp_col([1.0; 4], flash_col, self.hit_flash * 0.5));
+                return;
+            }
 
             // First-person viewmodels are scaled up and framed closer to the eye so weapons feel
             // substantial and readable against the wide FPS field of view, while keeping iron
@@ -1702,11 +1798,21 @@ impl Player {
             if self.bind_pose {
                 return soldier::submit_bind_pose(renderer, self.world_pos(), self.yaw, self.outfit, tint);
             }
-            soldier::submit_moving(
-                renderer,
-                &self.pose_now(stride),
-                &self.moves,
-            )
+            if self.stance.is_swimming() {
+                soldier::submit_swimming(
+                    renderer,
+                    &self.pose_now(stride),
+                    self.stance,
+                    self.swim_pitch,
+                    Some(&self.moves),
+                )
+            } else {
+                soldier::submit_moving(
+                    renderer,
+                    &self.pose_now(stride),
+                    &self.moves,
+                )
+            }
         };
 
         if weapon == WeaponKind::Gatling && !self.climbing() && !self.riding {
