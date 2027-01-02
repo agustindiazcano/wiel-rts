@@ -8,6 +8,28 @@ Use the local Wiel Engine Cargo patch documented in [AGENTS.md](../AGENTS.md) an
 
 Run [the local-water tour](../sandbox/local_water_tour.txt) in an empty maps directory, then run [the refraction tour](../sandbox/water_refraction_tour.txt) with that directory. The body table uses a bounded read-only uniform buffer so the analytic path can use it without compute or storage buffers. Opaque shading uses the body footprints for attenuation and caustics.
 
+## Editor, shoreline and aquatic environments (2027-01-02)
+
+### 1. Fix and verify live editing (T3 game integration, T1 renderer where needed)
+
+The author reports that switching sea styles and adjusting transparency in the editor fail to produce the expected visual changes. The shoreline in the contact captures also reads as a broad, hard white outline. Reproduce the editor report before attributing it to the renderer, saved settings or UI. The current local WATER COLOR selector sets the palette for new placement and for the separate COLOR LOCAL WATER tool. Make the scope explicit and give the selected body a live preview. Cover the global sea and an existing local body, including live updates, undo/redo and save/reopen, with the same camera and lighting in High and Toaster. Include existing maps and the legacy NEW WATER COLOR key in the checks.
+
+Give the global sea and each local body independent controls for appearance, wave behavior, and aquatic life. Provide useful defaults with optional overrides. Expose water tint and clarity, reflection strength, and refraction strength separately. Map clarity to depth-based transmission so shallow water can reveal the bed while deeper water remains less transparent. Let reflection and transmission coexist with viewing-angle response. Keep wave height, length, speed and wind direction separate from the optical palette and verify that changing one property updates the intended surface immediately.
+
+### 2. Improve shoreline rendering (T1 renderer, T3 map validation)
+
+Break up the uniform foam outline. Shape the transition from dry and wet ground to shallow water using depth and actual ground intersection. Let foam gather in patches, carry it with wave run-up where available, and fade it as the water retreats. Use the same camera to compare the old and new edge on a shallow beach, a steep bank and an elevated lake. Also check grazing angles near docks and confirm that a dry depression stays dry.
+
+### 3. Distinct water environments (T1 renderer and simulation, T3 editor presets)
+
+- **Atlantic ocean** — Combine a long directional swell with shorter wind waves. Tune wind direction, fetch, crest roughness and whitecaps, then verify from sea level, above the coast and from a moving boat. The existing ATLANTIC optical palette is one input to this preset. The broader wave behavior is a separate requirement.
+- **Arctic sea** — Support cold-water optics, patches of thin ice, floating floes and open leads where waves remain visible. Start with rendering, placement and clear boundaries between ice and liquid. Treat drifting floes, collisions and breaking ice as a follow-up.
+- **Frozen lakes** — Let the editor freeze a selected local lake fully or partially. Support frost, a readable ice edge and optional cracks or visible water under clear ice. Tie the selected state to liquid contacts and walkable ice rules. Keep any breakage follow-up distinct from the initial preview.
+
+### 4. Procedural aquatic life (T3 game integration)
+
+Give each body a default aquatic community derived from its habitat. The editor should allow the author to keep the default, disable life, or choose groups and density for fish schools, algae or kelp, and other aquatic life as assets become available. Make placement repeatable from the map seed. Place rooted vegetation on suitable submerged beds, reserve open swimming and boat lanes, and filter fauna by depth, temperature, fresh or salt water, and ice cover. Save and reload overrides per body. The engine supplies reusable rendering, instancing, animation, culling and LOD. Habitat rules, species, defaults and editor choices belong to the game.
+
 ## Optical parameters
 
 In `src/ocean.rs`, define `WaterPalette` with `extinction: [f32; 3]` in inverse meters, linear RGB `scatter`, `sss`, and `foam_tint`, plus scalar `turbidity` and `refraction`. Turbidity controls caustic contrast and the near-surface sediment contribution. Add `OceanConfig::palette` with the legacy optical constants as the default. Pack four aligned lanes after `params` in `OceanRenderUniform` and mirror them in `water_fft.wgsl`.

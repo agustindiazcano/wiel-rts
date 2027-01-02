@@ -1,7 +1,11 @@
 # LASTCONTEXT.md — Latest Context (Wiel RTS, the game)
 
-> **Last updated**: 2027-01-01
+> **Last updated**: 2027-01-02
 > **Archived history**: Full log through 2026-12-31 (1,223 lines) archived in [docs/LASTCONTEXT_2026-12-31.md](docs/LASTCONTEXT_2026-12-31.md).
+
+## Water editor and aquatic environments (2027-01-02)
+
+Document the reported shoreline and live editor issues. Define acceptance checks for independent optics and wave controls, Atlantic and Arctic seas, frozen lakes, and procedural aquatic life with habitat defaults.
 
 ## Gameplay expansion idea backlog (2027-01-01)
 
