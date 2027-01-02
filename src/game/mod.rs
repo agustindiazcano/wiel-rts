@@ -1198,6 +1198,7 @@ impl Game {
             self.turn_wheel();
         }
         self.place_command_view(dt);
+        self.camera.update(dt);
         self.editor.presence.tick(dt);
         let i = &self.input;
         let moves = [KeyCode::KeyW, KeyCode::KeyA, KeyCode::KeyS, KeyCode::KeyD].into_iter().any(|k| i.is_key_down(k)) && !self.editor.is_typing();
@@ -6955,5 +6956,26 @@ mod editor_tests {
             }
             assert!(game.vehicles.list[0].xz().distance(from) > 6.0, "{mesh:?} did not move");
         }
+    }
+
+    #[test]
+    fn editor_camera_moves_with_wasd_after_gameplay() {
+        let mut game = Game::new(1280.0, 720.0);
+        game.menu.open = false;
+        game.menu.front = false;
+        for _ in 0..5 {
+            game.step(1.0 / 60.0, 1280.0, 720.0);
+        }
+        assert!(game.enter_editor());
+        let start_eye = game.camera.eye_position();
+        game.input.handle_key(KeyCode::KeyW, true);
+        for _ in 0..30 {
+            game.step(1.0 / 60.0, 1280.0, 720.0);
+        }
+        let end_eye = game.camera.eye_position();
+        assert!(
+            end_eye.distance(start_eye) > 3.0,
+            "editor camera stayed frozen after entering from gameplay: start={start_eye:?} end={end_eye:?}"
+        );
     }
 }
