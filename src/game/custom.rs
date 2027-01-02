@@ -671,6 +671,42 @@ impl Plan {
         (self.dial(Dial::WaveHeight) > 0.0 || style.optics != Optics::Standard || whirls.peek().is_some()).then(|| dials::sea(|d| self.dial(d), style, whirls, time))
     }
 
+    /// Live optical and wave configuration for the global sea on custom maps.
+    pub fn ocean_config(&self) -> wiel_engine::ocean::OceanConfig {
+        let wave_h = self.dial(Dial::WaveHeight);
+        let wave_len = self.dial(Dial::WaveLength);
+        let wave_spd = self.dial(Dial::WaveSpeed);
+        let crests = self.dial(Dial::Crests);
+        let chaos = self.dial(Dial::Chaos);
+        #[allow(unused_mut)]
+        let mut cfg = wiel_engine::ocean::OceanConfig {
+            wind_speed: (2.5 + wave_h * 6.5 * wave_spd.max(0.25)).clamp(1.5, 18.0),
+            wind_dir: dials::heading(self.dial(Dial::Swell)).to_angle(),
+            fetch_km: (18.0 + wave_len * 2.2).clamp(15.0, 150.0),
+            water_depth: 18.0,
+            choppiness: (0.35 + crests * 0.90).clamp(0.2, 1.35),
+            foam_scale: (0.55 + crests * 0.65 + chaos * 0.35).clamp(0.3, 1.6),
+            caustic_strength: (0.65 + self.dial(Dial::WaterClarity) * 0.90).clamp(0.2, 1.8),
+            ..wiel_engine::ocean::OceanConfig::calm_beach()
+        };
+        #[cfg(feature = "local-water-optics")]
+        {
+            cfg.palette = water::Palette::ALL[self.get(Set::WaterColor)]
+                .optics()
+                .with_rgb_tint([
+                    self.dial(Dial::WaterRed),
+                    self.dial(Dial::WaterGreen),
+                    self.dial(Dial::WaterBlue),
+                ])
+                .with_controls(
+                    self.dial(Dial::WaterClarity),
+                    self.dial(Dial::WaterReflection),
+                    self.dial(Dial::WaterRefraction),
+                );
+        }
+        cfg
+    }
+
     pub fn get(&self, set: Set) -> usize {
         self.values[set as usize] as usize
     }
@@ -918,6 +954,8 @@ pub struct Made {
     pub recipe: Recipe,
     pub plan: Plan,
     pub land: Land,
+    #[cfg(feature = "local-water-optics")]
+    pub(super) shores: water::Shores,
 }
 
 impl Made {
@@ -938,7 +976,11 @@ impl Made {
             | Ground::PaleTissue => plan.put(Set::Sky, Sky::Alien as usize),
             _ => {}
         }
-        Self { slot, recipe, plan, land: Land::new(recipe.size, recipe.shape, recipe.ground, recipe.seed) }
+        Self {
+            slot, recipe, plan, land: Land::new(recipe.size, recipe.shape, recipe.ground, recipe.seed),
+            #[cfg(feature = "local-water-optics")]
+            shores: Default::default(),
+        }
     }
 
     /// Where the player starts.
@@ -996,7 +1038,10 @@ impl Made {
     /// Reads a map and how many of its lines made no sense. `None` if it is not one of these maps.
     pub fn read(slot: usize, text: &str) -> Option<(Self, usize)> {
         let recipe = recipe_of(text)?;
-        let mut made = Self { slot, recipe, plan: Plan { name: name_of(text), ..Plan::default() }, land: Land::blank(recipe.size, recipe.ground) };
+        let mut made = Self { slot, recipe, plan: Plan { name: name_of(text), ..Plan::default() }, land: Land::blank(recipe.size, recipe.ground),
+            #[cfg(feature = "local-water-optics")]
+            shores: Default::default(),
+        };
         let nodes = recipe.size.nodes();
         let (mut bad, mut rows) = (0, 0);
         for line in text.lines().map(str::trim) {
@@ -1233,6 +1278,36 @@ mod tests {
         assert_eq!(plan.get(Set::WaterColor), water::Palette::Glacial as usize);
         assert!(plan.put_named("WATER COLOR", "turbid"));
         assert_eq!(plan.get(Set::WaterColor), water::Palette::Turbid as usize);
+        assert!(plan.put_named("water_color", "amazon"));
+        assert_eq!(plan.get(Set::WaterColor), water::Palette::Amazon as usize);
+        assert!(plan.put_named("water_color", "dark_river"));
+        assert_eq!(plan.get(Set::WaterColor), water::Palette::DarkRiver as usize);
+        assert!(plan.put_named("water_color", "light_clay"));
+        assert_eq!(plan.get(Set::WaterColor), water::Palette::LightClay as usize);
+        assert!(plan.put_named("water_color", "abyssal"));
+        assert_eq!(plan.get(Set::WaterColor), water::Palette::Abyssal as usize);
         assert!(!plan.put_named("water_colour", "tropical"));
+    }
+
+    #[test]
+    fn water_rgb_dials_and_body_backwards_compatibility() {
+        let mut made = Made::new(0, Recipe { size: Size::Small, shape: Shape::Flat, ground: Ground::Grass, seed: 1 });
+        assert_eq!(made.plan.dial(Dial::WaterRed), 0.5);
+        assert_eq!(made.plan.dial(Dial::WaterGreen), 0.5);
+        assert_eq!(made.plan.dial(Dial::WaterBlue), 0.5);
+        made.plan.set_dial(Dial::WaterRed, 0.9);
+        made.plan.set_dial(Dial::WaterGreen, 0.2);
+        made.plan.set_dial(Dial::WaterBlue, 0.1);
+        let mut text = String::new();
+        made.write(&mut text);
+        let (reloaded, bad) = Made::read(0, &text).unwrap();
+        assert_eq!(bad, 0);
+        assert_eq!(reloaded.plan.dial(Dial::WaterRed), 0.9);
+        assert_eq!(reloaded.plan.dial(Dial::WaterGreen), 0.2);
+        assert_eq!(reloaded.plan.dial(Dial::WaterBlue), 0.1);
+        // Legacy water body JSON without `rgb` or optical fields must still parse cleanly.
+        let legacy: water::Body = serde_json::from_str(r#"{"center":[1.0,2.0],"radius":8.0,"level":5.0,"palette":"glacial"}"#).unwrap();
+        assert_eq!(legacy.rgb, [0.5; 3]);
+        assert!(legacy.valid(120.0));
     }
 }

@@ -46,6 +46,19 @@ pub fn look(time_of_day: TimeOfDay, map: MapId, storm: f32, flash: f32, space: O
     }
 }
 
+/// Rebalances flat TOASTER-era daytime ambient on advanced presets where SSILVB GI/AO is active.
+pub fn rebalance_advanced_day(l: &mut Lighting, map: MapId, time_of_day: TimeOfDay) {
+    if time_of_day != TimeOfDay::Day {
+        return;
+    }
+    match map {
+        MapId::BigCity | MapId::EmptyCity | MapId::Town => l.ambient = 0.38,
+        MapId::Normandy => l.ambient = 0.40,
+        MapId::EarthOutpost => l.ambient = 0.32,
+        _ => {}
+    }
+}
+
 /// Picture of the combat visor: the light that there is, lifted to a cold and even twilight.
 pub fn lift_dark(l: &mut Lighting) {
     let up = |c: &mut [f32; 3], floor: [f32; 3]| (0..3).for_each(|k| c[k] = c[k].max(floor[k]));

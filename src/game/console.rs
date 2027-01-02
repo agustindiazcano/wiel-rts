@@ -1565,6 +1565,24 @@ impl DebugConsole {
                 }
             }
             "editor" => editor_command(&parts[1..], game),
+            "waterprobe" => {
+                match (parts.get(1).copied(), num(2), num(3), num(4)) {
+                    (Some("body"), Some(x), Some(y), Some(z)) => {
+                        game.player.stand_at(Vec3::new(x, y, z));
+                        game.player.thrown.throw(Vec3::NEG_Y * 8.0);
+                    }
+                    (Some("aircraft"), Some(x), Some(y), Some(z)) => {
+                        game.vehicles.drop_disabled_aircraft(Vec3::new(x, y, z));
+                    }
+                    (Some("boat"), Some(x), Some(z), Some(goal_z)) => {
+                        game.vehicles.park(super::vehicles::VehicleKind::Boat, Vec2::new(x, z), 0.0);
+                        let boat = game.vehicles.list.len() - 1;
+                        game.vehicles.send(boat, Vec2::new(x, goal_z), &game.world);
+                    }
+                    (Some("rings"), _, _, _) => game.ordnance.report_water_rings(),
+                    _ => println!("[console] usage: waterprobe body|aircraft X Y Z, boat X Z GOAL_Z, or rings"),
+                }
+            }
             "make" => make_command(&parts[1..], game),
             "agent" => agent_command(&parts[1..], game),
             "lab" => {
@@ -1824,12 +1842,115 @@ fn make_command(parts: &[&str], game: &mut Game) {
         }
         return;
     }
+    if word(0) == "water" && word(1) == "impact" {
+        if let (Some(x), Some(z), Some(size)) = (num(2), num(3), num(4)) {
+            let at = Vec3::new(x, 0.0, z);
+            if let Some(level) = super::water_contact::level(&game.world, at) {
+                super::water_contact::impact(&mut game.ordnance, &mut game.effects, at.with_y(level), size.clamp(0.1, 3.2));
+                println!("[console] water impact at ({x:.2}, {level:.2}, {z:.2})");
+            } else {
+                println!("[console] water impact skipped at ({x:.2}, {z:.2}): dry");
+            }
+        }
+        return;
+    }
     if !game.editor.active {
         println!("[console] the editor is closed (editor on)");
         return;
     }
     let (editor, world) = (&mut game.editor, &mut game.world);
     if word(0) == "water" {
+        match word(1) {
+            "select" => {
+                let picked = num(2).zip(num(3)).and_then(|(x, z)| editor.select_water_at(world, Vec2::new(x, z)));
+                println!("[console] water selected={picked:?}");
+                return;
+            }
+            "global" => {
+                editor.selected_water = None;
+                println!("[console] water scope=global");
+                return;
+            }
+            "neon" => {
+                editor.water_neon = matches!(word(2), "on" | "1" | "true");
+                println!("[console] water neon={}", editor.water_neon);
+                return;
+            }
+            "set" => {
+                use super::custom::{dials::Dial, water::Palette, Set};
+                let (prop, raw) = (word(2), word(3));
+                let sel = editor.selected_water.filter(|&i| world.made.as_ref().is_some_and(|m| i < m.plan.water.len()));
+                let ok = if prop == "color" {
+                    let norm = |s: &str| s.replace(' ', "_");
+                    Palette::LABELS.iter().position(|l| norm(l).eq_ignore_ascii_case(&norm(raw))).is_some_and(|idx| {
+                        editor.plan(world, |p| {
+                            if let Some(i) = sel {
+                                p.water[i].palette = Palette::ALL[idx];
+                            }
+                            p.put(Set::WaterColor, idx);
+                        });
+                        editor.commit(world);
+                        true
+                    })
+                } else if let Some(val) = num(3) {
+                    match prop {
+                        "clarity" => {
+                            let v = Dial::WaterClarity.snap(val);
+                            editor.plan(world, |p| if let Some(i) = sel { p.water[i].clarity = v; } else { p.set_dial(Dial::WaterClarity, v); });
+                            editor.commit(world);
+                            true
+                        }
+                        "reflection" => {
+                            let v = Dial::WaterReflection.snap(val);
+                            editor.plan(world, |p| if let Some(i) = sel { p.water[i].reflection = v; } else { p.set_dial(Dial::WaterReflection, v); });
+                            editor.commit(world);
+                            true
+                        }
+                        "refraction" => {
+                            let v = Dial::WaterRefraction.snap(val);
+                            editor.plan(world, |p| if let Some(i) = sel { p.water[i].refraction = v; } else { p.set_dial(Dial::WaterRefraction, v); });
+                            editor.commit(world);
+                            true
+                        }
+                        "red" => {
+                            let v = Dial::WaterRed.snap(val);
+                            editor.plan(world, |p| if let Some(i) = sel { p.water[i].rgb[0] = v; } else { p.set_dial(Dial::WaterRed, v); });
+                            editor.commit(world);
+                            true
+                        }
+                        "green" => {
+                            let v = Dial::WaterGreen.snap(val);
+                            editor.plan(world, |p| if let Some(i) = sel { p.water[i].rgb[1] = v; } else { p.set_dial(Dial::WaterGreen, v); });
+                            editor.commit(world);
+                            true
+                        }
+                        "blue" => {
+                            let v = Dial::WaterBlue.snap(val);
+                            editor.plan(world, |p| if let Some(i) = sel { p.water[i].rgb[2] = v; } else { p.set_dial(Dial::WaterBlue, v); });
+                            editor.commit(world);
+                            true
+                        }
+                        "waves" => {
+                            if let Some(i) = sel {
+                                let v = val.clamp(0.0, 2.0);
+                                editor.plan(world, |p| p.water[i].waves = v);
+                            } else {
+                                let v = Dial::WaveHeight.snap(val);
+                                editor.plan(world, |p| p.set_dial(Dial::WaveHeight, v));
+                            }
+                            editor.commit(world);
+                            true
+                        }
+                        _ => false,
+                    }
+                } else {
+                    false
+                };
+                println!("[console] water set {prop}={raw} ok={ok} scope={sel:?}");
+                return;
+            }
+            _ => {}
+        }
         let tool = match word(1) {
             "place" => Some(Tool::LocalWater),
             "raise" => Some(Tool::LocalWaterUp),
@@ -1838,7 +1959,7 @@ fn make_command(parts: &[&str], game: &mut Game) {
             "remove" => Some(Tool::RemoveLocalWater),
             "up" | "down" => None,
             _ => {
-                println!("[console] usage: make water info|place X Z Y RADIUS|raise X Z|lower X Z|color X Z|remove X Z|up|down");
+                println!("[console] usage: make water info|select X Z|global|neon on|off|set color|clarity|reflection|refraction|waves V|place X Z Y RADIUS|raise X Z|lower X Z|color X Z|remove X Z|up|down");
                 return;
             }
         };

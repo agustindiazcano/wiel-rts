@@ -375,6 +375,21 @@ impl Editor {
                     self.stamp(world, t, Vec2::ZERO);
                 }
             }
+            Act::WaterScope => self.selected_water = None,
+            Act::WaterNeon => self.water_neon = !self.water_neon,
+            Act::Set(Set::WaterColor) => {
+                if let Some(i) = self.selected_water.filter(|&k| world.made.as_ref().is_some_and(|m| k < m.plan.water.len())) {
+                    self.edit(world, |p| {
+                        let cur = p.water[i].palette as usize;
+                        let all = crate::game::custom::water::Palette::ALL;
+                        let next = (cur + if back { all.len() - 1 } else { 1 }) % all.len();
+                        p.water[i].palette = all[next];
+                        p.put(Set::WaterColor, next);
+                    });
+                } else {
+                    self.edit(world, |p| p.turn(Set::WaterColor, back));
+                }
+            }
             Act::Set(set) => self.edit(world, |p| p.turn(set, back)),
             Act::Hour(h) => self.edit(world, |p| p.set_dial(Dial::Hour, h)),
             Act::Preset(k) => self.edit(world, |p| p.weather_preset(k)),
@@ -483,8 +498,34 @@ impl Editor {
             Act::Dial(d) => {
                 let g = d.gauge();
                 let v = d.snap(g.min + (g.max - g.min) * k);
-                if world.made.as_ref().is_some_and(|m| m.plan.dial(d) != v) {
+                if let Some(i) = self.selected_water.filter(|&idx| {
+                    matches!(
+                        d,
+                        Dial::WaterClarity
+                            | Dial::WaterReflection
+                            | Dial::WaterRefraction
+                            | Dial::WaterRed
+                            | Dial::WaterGreen
+                            | Dial::WaterBlue
+                    ) && world.made.as_ref().is_some_and(|m| idx < m.plan.water.len())
+                }) {
+                    self.plan(world, |p| match d {
+                        Dial::WaterClarity => p.water[i].clarity = v,
+                        Dial::WaterReflection => p.water[i].reflection = v,
+                        Dial::WaterRefraction => p.water[i].refraction = v,
+                        Dial::WaterRed => p.water[i].rgb[0] = v,
+                        Dial::WaterGreen => p.water[i].rgb[1] = v,
+                        Dial::WaterBlue => p.water[i].rgb[2] = v,
+                        _ => {}
+                    });
+                } else if world.made.as_ref().is_some_and(|m| m.plan.dial(d) != v) {
                     self.plan(world, |p| p.set_dial(d, v));
+                }
+            }
+            Act::LocalWaterWaves => {
+                if let Some(i) = self.selected_water.filter(|&idx| world.made.as_ref().is_some_and(|m| idx < m.plan.water.len())) {
+                    let v = ((k * 2.0) * 20.0).round() / 20.0;
+                    self.plan(world, |p| p.water[i].waves = v.clamp(0.0, 2.0));
                 }
             }
             Act::Weight(n) => self.plan(world, |p| p.mix[n].weight = (k * rules::MOST_WEIGHT as f32).round() as u8),
@@ -508,7 +549,36 @@ impl Editor {
         match act {
             Act::Radius => self.radius = 9.0,
             Act::Power => self.power = 4.0,
-            Act::Dial(d) => self.plan(world, |p| p.set_dial(d, d.gauge().start)),
+            Act::Dial(d) => {
+                if let Some(i) = self.selected_water.filter(|&idx| {
+                    matches!(
+                        d,
+                        Dial::WaterClarity
+                            | Dial::WaterReflection
+                            | Dial::WaterRefraction
+                            | Dial::WaterRed
+                            | Dial::WaterGreen
+                            | Dial::WaterBlue
+                    ) && world.made.as_ref().is_some_and(|m| idx < m.plan.water.len())
+                }) {
+                    self.plan(world, |p| match d {
+                        Dial::WaterClarity => p.water[i].clarity = d.gauge().start,
+                        Dial::WaterReflection => p.water[i].reflection = d.gauge().start,
+                        Dial::WaterRefraction => p.water[i].refraction = d.gauge().start,
+                        Dial::WaterRed => p.water[i].rgb[0] = d.gauge().start,
+                        Dial::WaterGreen => p.water[i].rgb[1] = d.gauge().start,
+                        Dial::WaterBlue => p.water[i].rgb[2] = d.gauge().start,
+                        _ => {}
+                    });
+                } else {
+                    self.plan(world, |p| p.set_dial(d, d.gauge().start));
+                }
+            }
+            Act::LocalWaterWaves => {
+                if let Some(i) = self.selected_water.filter(|&idx| world.made.as_ref().is_some_and(|m| idx < m.plan.water.len())) {
+                    self.plan(world, |p| p.water[i].waves = 1.0);
+                }
+            }
             Act::Weight(n) => self.plan(world, |p| p.mix[n].weight = new[n].weight),
             Act::From(n) => self.plan(world, |p| p.mix[n].from = new[n].from),
             Act::Health => self.change_gear(world, has_health, |g| g.health = 100),

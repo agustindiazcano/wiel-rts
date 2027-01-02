@@ -295,6 +295,13 @@ pub struct Vehicle {
     pub steady: bool,
     /// Meters that it went down in the water; what sinks does not come back.
     pub sunk: f32,
+    pub(super) water_contact: Option<WaterContact>,
+}
+
+#[derive(Copy, Clone, Debug)]
+pub(super) enum WaterContact {
+    Impact(Vec3, f32),
+    Wake(Vec3, f32, Vec2),
 }
 
 impl Vehicle {
@@ -311,7 +318,7 @@ impl Vehicle {
             kind, pos: Vec3::new(at.x, y, at.y), vel: Vec3::ZERO, yaw, pitch: 0.0, roll: 0.0, power: 0.0, spin: 0.6, tilt: 0.0,
             selected: false, order: None, route: sea_route::Route::default(),
             faults: Default::default(), blaze: Default::default(), cannon_delay: 0.0, tip: Default::default(), fuel: 1.0, hp: max_hp, max_hp, look: (MeshId::Saloon, 1.0, [1.0; 4]), braking: false, last_track_pos: None, steer: 0.0, heading: Vec2::ZERO, stuck: 0.0, tries: 0, side: 0.0, gun: (yaw, 0.0), lift: 0.0, belts: [0.0; 2], reload: 0.0,
-            ramp: 1.0, ramp_down: true, on_ramp: false, landed: true, steady: false, sunk: 0.0,
+            ramp: 1.0, ramp_down: true, on_ramp: false, landed: true, steady: false, sunk: 0.0, water_contact: None,
         }
     }
 
@@ -531,7 +538,8 @@ impl Vehicle {
         let floor = terrain_height(self.pos.x, self.pos.z);
         let grounded = self.grounded(world);
         // Without a pilot the engine only stops on the ground.
-        let run = driven.is_some() || !grounded;
+        let wrecked = self.hp <= 0.0;
+        let run = !wrecked && (driven.is_some() || !grounded);
         self.power = (self.power + if run { dt / 2.6 } else { -dt / 5.0 }).clamp(0.0, 1.0);
         let rate = if self.kind == VehicleKind::LittleBird { 34.0 } else { 24.0 };
         self.spin = (self.spin + dt * rate * self.power * self.power) % TAU;
@@ -558,7 +566,11 @@ impl Vehicle {
         let ease = 1.0 - (-spec.agility * dt).exp();
         self.vel.x += (want.x - self.vel.x) * ease;
         self.vel.z += (want.z - self.vel.z) * ease;
-        self.vel.y += (c.lift * spec.climb * fast - self.vel.y) * (1.0 - (-2.2 * dt).exp());
+        if wrecked {
+            self.vel.y = (self.vel.y - 9.81 * dt).max(-48.0);
+        } else {
+            self.vel.y += (c.lift * spec.climb * fast - self.vel.y) * (1.0 - (-2.2 * dt).exp());
+        }
         let accel = Quat::from_rotation_y(-self.yaw) * ((self.vel - before) / dt.max(1e-4));
         let local = Quat::from_rotation_y(-self.yaw) * self.vel;
         let lean = 1.0 - (-3.0 * dt).exp();
@@ -591,7 +603,27 @@ impl Vehicle {
         self.pos.z = self.pos.z.clamp(-limit, limit);
         let floor = terrain_height(self.pos.x, self.pos.z);
         // Over the sea it stops just above the waves.
-        let lowest = if strange { floor.max(hive_world::WATER + 0.4) } else if world.walkable(self.xz()) { floor } else { floor + 1.6 };
+        let surface = super::water_contact::level(world, self.pos);
+        let lowest = if strange {
+            floor.max(hive_world::WATER + 0.4)
+        } else if wrecked {
+            surface.unwrap_or(floor).max(floor)
+        } else if world.walkable(self.xz()) {
+            floor.max(surface.map_or(floor, |level| level + 1.6))
+        } else {
+            surface.map_or(floor + 1.6, |level| floor.max(level + 1.6))
+        };
+        let descent = -self.vel.y;
+        if descent > 2.5 {
+            let impact = super::water_contact::entry(world, from, self.pos).or_else(|| {
+                let level = surface?;
+                (self.pos.y < lowest && (lowest - level - 1.6).abs() < 0.001 && from.y > lowest)
+                    .then_some(self.pos.with_y(level))
+            });
+            if let Some(hit) = impact {
+                self.water_contact = Some(WaterContact::Impact(hit, (0.65 + descent * 0.095).min(3.2)));
+            }
+        }
         if self.pos.y < lowest {
             self.pos.y = self.pos.y.max(lowest);
             self.vel.y = self.vel.y.max(0.0);
@@ -788,6 +820,15 @@ pub struct Shell {
 }
 
 impl Vehicles {
+    /// Sandbox setup for a real physics-driven wreck.
+    pub(super) fn drop_disabled_aircraft(&mut self, at: Vec3) {
+        let mut aircraft = Vehicle::new(VehicleKind::BlackHawk, Vec2::new(at.x, at.z), 0.0);
+        aircraft.pos.y = at.y;
+        aircraft.vel.y = -12.0;
+        aircraft.hurt_hull(1e6, true);
+        self.list.push(aircraft);
+    }
+
     /// Leaves an empty one at `at`.
     pub fn park(&mut self, kind: VehicleKind, at: Vec2, yaw: f32) {
         // The kinds that roll do not say which model they are.
@@ -1189,6 +1230,7 @@ impl Vehicles {
             let boarding = allies.allies.iter().any(|a| a.boarding == Some(i as u8));
             let mine = self.driving == Some(i);
             let v = &mut self.list[i];
+            v.water_contact = None;
             if mine && (controls.forward != 0.0 || controls.strafe != 0.0 || controls.turn != 0.0 || controls.lift != 0.0) {
                 v.order = None;
             }
@@ -1245,6 +1287,13 @@ impl Vehicles {
             } else {
                 v.sail(dt, driven, world, self.time);
                 let speed = v.speed();
+                if speed > 3.0 && (self.time * 5.0).floor() != ((self.time - dt).max(0.0) * 5.0).floor() {
+                    let course = Vec2::new(v.vel.x, v.vel.z).normalize_or_zero();
+                    let stern = v.pos - Vec3::new(course.x, 0.0, course.y) * 4.0;
+                    if let Some(level) = super::water_contact::level(world, stern) {
+                        v.water_contact = Some(WaterContact::Wake(stern.with_y(level), 0.48 + (speed / BOAT.speed).min(1.0), course));
+                    }
+                }
                 if puff && speed > 3.0 {
                     let rot = v.rotation();
                     let k = (speed / BOAT.speed).min(1.0);

@@ -240,6 +240,11 @@ pub struct Editor {
     pub request: Option<Request>,
     /// The map is being tried: `F5` comes back here.
     pub testing: Option<Testing>,
+    /// Local water body currently being edited live (`None` = global sea).
+    pub selected_water: Option<usize>,
+    /// Flying neon test orbs plunging in and out of the water while editing.
+    pub water_neon: bool,
+    water_neon_y: [f32; 6],
 }
 
 impl Default for Editor {
@@ -306,6 +311,9 @@ impl Default for Editor {
             right_was: false,
             request: None,
             testing: None,
+            selected_water: None,
+            water_neon: false,
+            water_neon_y: [f32::NAN; 6],
         }
     }
 }
@@ -983,38 +991,117 @@ impl Editor {
         self.set_plan(world, plan);
     }
 
+    /// Selects the highest local water body covering `at`, or returns `None`.
+    pub fn select_water_at(&mut self, world: &World, at: Vec2) -> Option<usize> {
+        let made = world.made.as_deref()?;
+        let found = made.plan.water.iter().enumerate()
+            .filter(|(_, b)| b.covers(at))
+            .max_by(|(_, a), (_, b)| a.level.total_cmp(&b.level))
+            .map(|(i, _)| i);
+        self.selected_water = found;
+        found
+    }
+
+    /// Computes the 6 flying neon test orb positions & HDR colors around the active water target.
+    pub fn water_neon_positions(&self, world: &World, target: Vec3, time: f32) -> [(Vec3, [f32; 3], f32); 6] {
+        const COLORS: [[f32; 3]; 6] = [
+            [0.12, 0.96, 1.00], // cyan
+            [1.00, 0.14, 0.86], // magenta
+            [0.24, 1.00, 0.34], // electric lime
+            [1.00, 0.78, 0.14], // warm gold
+            [0.64, 0.24, 1.00], // violet
+            [1.00, 0.34, 0.18], // coral
+        ];
+        let (center_xz, level, orbit_r) = self.selected_water
+            .and_then(|i| world.made.as_deref()?.plan.water.get(i))
+            .map(|b| (Vec2::from(b.center), b.level, (b.radius * 0.52).clamp(2.2, 7.5)))
+            .unwrap_or_else(|| (Vec2::new(target.x, target.z), 0.0, 5.5));
+        std::array::from_fn(|i| {
+            let phase = i as f32 * (std::f32::consts::TAU / 6.0);
+            let angle = time * (0.55 + (i % 3) as f32 * 0.11) + phase;
+            let radial = orbit_r * (0.65 + 0.35 * (time * 0.7 + phase * 2.0).sin());
+            let x = center_xz.x + angle.cos() * radial;
+            let z = center_xz.y + angle.sin() * radial;
+            let dive = (time * (1.85 + (i % 2) as f32 * 0.35) + phase * 1.3).sin();
+            let y = level + dive * 2.2 - 0.15;
+            (Vec3::new(x, y, z), COLORS[i], level)
+        })
+    }
+
+    /// Emits water contact impacts whenever a flying neon orb crosses the waterline.
+    pub fn step_water_neon(
+        &mut self,
+        world: &World,
+        target: Vec3,
+        time: f32,
+        ordnance: &mut super::ordnance::Ordnance,
+        effects: &mut super::effects::Effects,
+    ) {
+        if !self.water_neon {
+            self.water_neon_y = [f32::NAN; 6];
+            return;
+        }
+        let orbs = self.water_neon_positions(world, target, time);
+        for (i, (pos, _, level)) in orbs.into_iter().enumerate() {
+            let prev = self.water_neon_y[i];
+            if prev.is_finite() && (prev - level) * (pos.y - level) <= 0.0 {
+                super::water_contact::impact(ordnance, effects, Vec3::new(pos.x, level, pos.z), 0.55);
+            }
+            self.water_neon_y[i] = pos.y;
+        }
+    }
+
     /// Place or edit one water body as a single undo step.
     pub fn edit_water(&mut self, world: &mut World, tool: Tool, at: Vec2, dimensions: Option<(f32, f32)>) -> bool {
-        use super::custom::{water::{Body, Palette, MAX_BODIES}, Set};
+        use super::custom::{dials::Dial, water::{Body, Palette, MAX_BODIES}, Set};
+        if tool == Tool::SelectLocalWater {
+            return self.select_water_at(world, at).is_some();
+        }
         self.commit(world);
         let Some(made) = &world.made else { return false };
         let half = made.land.size.side() * 0.5;
         let palette = Palette::ALL[made.plan.get(Set::WaterColor)];
+        let clarity = made.plan.dial(Dial::WaterClarity);
+        let reflection = made.plan.dial(Dial::WaterReflection);
+        let refraction = made.plan.dial(Dial::WaterRefraction);
         let mut bodies = made.plan.water.clone();
+        let next_selected;
         if tool == Tool::LocalWater {
             let (level, radius) = dimensions.unwrap_or_else(|| (terrain_height(at.x, at.y) + 0.5, self.radius));
-            let body = Body { center: at.to_array(), level, radius, palette };
+            let mut body = Body::new(at.to_array(), radius, level, palette);
+            body.clarity = clarity;
+            body.reflection = reflection;
+            body.refraction = refraction;
             if !body.valid(half) || bodies.len() >= MAX_BODIES {
                 return false;
             }
             bodies.push(body);
+            next_selected = Some(bodies.len() - 1);
         } else {
             let Some((i, b)) = bodies.iter_mut().enumerate().filter(|(_, b)| b.covers(at))
                 .max_by(|(_, a), (_, b)| a.level.total_cmp(&b.level)) else { return false };
             match tool {
-                Tool::RemoveLocalWater => { bodies.remove(i); }
-                Tool::LocalWaterColor => b.palette = palette,
+                Tool::RemoveLocalWater => {
+                    bodies.remove(i);
+                    next_selected = None;
+                }
+                Tool::LocalWaterColor => {
+                    b.palette = palette;
+                    next_selected = Some(i);
+                }
                 Tool::LocalWaterUp | Tool::LocalWaterDown => {
                     b.level += if tool == Tool::LocalWaterUp { 0.5 } else { -0.5 };
                     if !b.valid(half) {
                         return false;
                     }
+                    next_selected = Some(i);
                 }
                 _ => return false,
             }
         }
         self.plan(world, |plan| plan.water = bodies);
         self.commit(world);
+        self.selected_water = next_selected;
         true
     }
 

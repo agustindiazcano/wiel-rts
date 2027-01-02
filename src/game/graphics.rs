@@ -449,6 +449,10 @@ impl Graphics {
         if self.level == Level::Toaster { GraphicsMode::Toaster } else { GraphicsMode::Photoreal }
     }
 
+    pub fn is_advanced(&self) -> bool {
+        self.level != Level::Toaster && self.quality.advanced
+    }
+
     fn is_extreme(level: Level, q: &Quality) -> bool {
         level == Level::Overdrive || (q.advanced && q.render_scale > 1.01)
     }

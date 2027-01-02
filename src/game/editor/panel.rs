@@ -297,8 +297,48 @@ impl Editor {
             s.row(Look::Button, Act::Tool(Tool::NoRoads(road, made.recipe.ground)), "REMOVE ALL OF THEM").help("THE SURFACE IN HAND, OR ASPHALT, GOES BACK TO THE GROUND OF THE MAP").needs(road != made.recipe.ground, "THE WHOLE MAP IS MADE OF THIS");
         }
         if self.group(s, id + 3, "WATER") {
-            self.lay_tools(s, 2, &[Tool::LocalWater, Tool::RemoveLocalWater, Tool::LocalWaterUp, Tool::LocalWaterDown, Tool::LocalWaterColor]);
-            self.set(s, made, Set::WaterColor, "COLOR FOR PLACEMENT AND THE COLOR LOCAL WATER TOOL");
+            let selected = self.selected_water.filter(|&i| i < made.plan.water.len());
+            if let Some(i) = selected {
+                let w = s.row(Look::Button, Act::WaterScope, "").on(true)
+                    .help("CLICK TO SWITCH BACK TO EDITING THE GLOBAL SEA");
+                use std::fmt::Write;
+                let _ = write!(w.label, "LAKE #{} -> GLOBAL", i + 1);
+            } else {
+                s.row(Look::Caption, Act::WaterScope, "EDITING: GLOBAL SEA")
+                    .help("USE SELECT LAKE TO EDIT A LOCAL WATER BODY LIVE");
+            }
+            self.lay_tools(s, 2, &[Tool::LocalWater, Tool::SelectLocalWater, Tool::RemoveLocalWater, Tool::LocalWaterUp, Tool::LocalWaterDown, Tool::LocalWaterColor]);
+            if let Some(body) = selected.map(|i| made.plan.water[i]) {
+                let w = s.row(Look::Choice, Act::Set(Set::WaterColor), SETTINGS[Set::WaterColor as usize].label)
+                    .help("LIVE COLOR FOR THE SELECTED LAKE   CLICK: NEXT");
+                w.show(format_args!("{}", crate::game::custom::water::Palette::LABELS[body.palette as usize]));
+                for (d, v) in [
+                    (Dial::WaterClarity, body.clarity),
+                    (Dial::WaterReflection, body.reflection),
+                    (Dial::WaterRefraction, body.refraction),
+                    (Dial::WaterRed, body.rgb[0]),
+                    (Dial::WaterGreen, body.rgb[1]),
+                    (Dial::WaterBlue, body.rgb[2]),
+                ] {
+                    let g = d.gauge();
+                    let row = s.row(Look::Slider((v - g.min) / (g.max - g.min)), Act::Dial(d), g.label)
+                        .help("LIVE FOR THE SELECTED LAKE   RIGHT CLICK: DEFAULT");
+                    d.show(v, &mut row.value);
+                }
+                let wv = s.row(Look::Slider(body.waves / 2.0), Act::LocalWaterWaves, "LAKE WAVES")
+                    .help("SURFACE RIPPLE STRENGTH FOR THE SELECTED LAKE");
+                wv.show(format_args!("X{:.2}", body.waves));
+            } else {
+                self.set(s, made, Set::WaterColor, "LIVE COLOR FOR THE GLOBAL SEA AND NEW LAKES");
+                self.dial(s, made, Dial::WaterClarity, "LIVE DEPTH TRANSPARENCY FOR THE GLOBAL SEA");
+                self.dial(s, made, Dial::WaterReflection, "LIVE FRESNEL SKY REFLECTION FOR THE GLOBAL SEA");
+                self.dial(s, made, Dial::WaterRefraction, "LIVE REFRACTION DISTORTION FOR THE GLOBAL SEA");
+                self.dial(s, made, Dial::WaterRed, "FREE RED CHANNEL FOR FULL-SPECTRUM WATER (50% = PRESET)");
+                self.dial(s, made, Dial::WaterGreen, "FREE GREEN CHANNEL FOR FULL-SPECTRUM WATER (50% = PRESET)");
+                self.dial(s, made, Dial::WaterBlue, "FREE BLUE CHANNEL FOR FULL-SPECTRUM WATER (50% = PRESET)");
+            }
+            s.row(Look::Check, Act::WaterNeon, "NEON WATER ORBS").on(self.water_neon)
+                .help("FLYING GLOWING LIGHTS DIVING IN AND OUT OF THE WATER FOR LIVE PREVIEW");
             self.set(s, made, Set::GlobalWater, "FILL LOW GROUND WITH THE MAP-WIDE SEA AT ZERO METERS");
             self.lay_tools(s, 2, &[Tool::Lake, Tool::River, Tool::Sea, Tool::Dry, Tool::WaterUp, Tool::WaterDown, Tool::DryAll]);
             self.set(s, made, Set::WaterLook, "FORMULAS THAT LIGHT THE WATER");

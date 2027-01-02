@@ -125,7 +125,8 @@ pub mod vehicles;
 pub mod voyage;
 pub mod weapon_anim;
 pub mod weapons;
-pub mod weather;
+pub mod water_contact;
+mod weather;
 pub mod workshop;
 pub mod wits;
 pub mod world;
@@ -1987,8 +1988,10 @@ impl Game {
             return;
         }
 
-        if self.world.made.is_some() {
+        if let Some(_made) = &mut self.world.made {
             self.workshop.civilian_time += f64::from(dt);
+            #[cfg(feature = "local-water-optics")]
+            _made.shores.advance(dt);
         }
         if self.editor.active {
             self.update_editor(dt);
@@ -2306,6 +2309,7 @@ impl Game {
         let aim = if self.camera.is_fps() || drive.is_some() { None } else { self.cursor_aim() };
         self.update_targeting();
         self.player.building = self.works.active;
+        let previous_feet = self.player.world_pos();
         let shot = if self.vehicles.driving.is_some() || self.cabin.is_some() { None } else { self.player.update(dt, &self.input, &self.camera, &self.world, aim, drive) };
         self.input.left_down = saved_left.0;
         self.input.left_just_pressed = saved_left.1;
@@ -2323,6 +2327,19 @@ impl Game {
         // The idle animation also advances the walk phase, so require a real step.
         let step_a = (prev_walk_phase / std::f32::consts::PI).floor();
         let step_b = (self.player.walk_phase / std::f32::consts::PI).floor();
+        if self.player.alive && self.player.aboard.is_none() && self.vehicles.driving.is_none() && self.cabin.is_none() {
+            let feet = self.player.world_pos();
+            if let Some(hit) = water_contact::entry(&self.world, previous_feet, feet) {
+                let speed = (previous_feet.y - feet.y) / dt.max(0.001);
+                if speed > 2.5 {
+                    water_contact::impact(&mut self.ordnance, &mut self.effects, hit, (speed * 0.035).clamp(0.18, 0.85));
+                } else {
+                    self.ordnance.water_ring(hit, 0.48);
+                }
+            } else if step_a != step_b && self.player.position.distance_squared(prev_walk_position) > (0.35 * dt).powi(2) {
+                water_contact::stroke(&self.world, &mut self.ordnance, feet);
+            }
+        }
         if step_b != step_a
             && self.player.position.distance_squared(prev_walk_position) > (0.35 * dt).powi(2)
             && !self.player.airborne
@@ -2409,6 +2426,17 @@ impl Game {
         self.allies.squad.grenade = self.munitions.danger(self.player.position);
         let leader = self.leader();
         let healed = self.allies.update(dt, leader, &self.world, &self.zombies, &mut self.nav, &mut self.ally_shots_buf);
+        if self.world.has_water_contacts() {
+            let step = (self.elapsed * 3.0) as usize;
+            if step != ((self.elapsed - dt).max(0.0) * 3.0) as usize {
+                for ally in self.allies.allies.iter().skip(step % 3).step_by(3) {
+                    if ally.is_up() && ally.seat.is_none() && ally.gait > 0.1 {
+                        let feet = Vec3::new(ally.pos.x, terrain_height(ally.pos.x, ally.pos.y) + ally.lift, ally.pos.y);
+                        water_contact::stroke(&self.world, &mut self.ordnance, feet);
+                    }
+                }
+            }
+        }
         if self.player.alive {
             self.player.hp = (self.player.hp + healed).min(self.player.max_hp);
             if healed > 0.0 {
@@ -3066,6 +3094,9 @@ impl Game {
         }
         let view = if self.cinematic_active() || self.editor.active { self.assault.view() } else { self.gear.on.view() };
         let mut look = lighting::look(self.menu.time_of_day, self.world.map_id, self.storm.storm, self.storm.flash.max(self.xeno_drop.flash), self.arrival.space().or(self.xeno_drop.space()).or(self.voyage.space(eye)).or(self.vault_space()).or(self.amoeba.space()), view, self.lab.sea());
+        if self.menu.graphics.is_advanced() && view == wiel_engine::lighting::View::Eye {
+            lighting::rebalance_advanced_day(&mut look.lighting, self.world.map_id, self.menu.time_of_day);
+        }
         if self.world.map_id == MapId::Devonian {
             look.waves = 0.18;
             look.lighting.fog_end -= ((-eye.y - 6.0) * 0.86).clamp(0.0, 15.0);
@@ -3104,6 +3135,9 @@ impl Game {
                 lighting::water_fog(&mut look.lighting, depth, water.palette.color(), water.palette.visibility());
             }
         }
+        if let Some(made) = &self.world.made {
+            renderer.set_ocean_config(Some(made.plan.ocean_config()));
+        }
         enter(Phase::Engine);
         renderer.begin_frame(
             eye,
@@ -3122,7 +3156,21 @@ impl Game {
         self.world.roof_hidden = self.roofed(target) && self.camera.cinematic.is_none() && !self.camera.is_fps();
         self.look_into_town();
         self.world.render(renderer, self.elapsed, self.leo.optic() || lens < 1.0);
+        if self.editor.active && self.editor.water_neon && self.world.made.is_some() {
+            for (pos, color, _) in self.editor.water_neon_positions(&self.world, target, self.elapsed) {
+                let m = glam::Mat4::from_scale_rotation_translation(Vec3::splat(0.58), glam::Quat::IDENTITY, pos);
+                renderer.submit(
+                    ids::MeshId::Particle,
+                    wiel_engine::types::InstanceRaw::new(m, [color[0], color[1], color[2], 5.0]),
+                    pos,
+                    0.7,
+                );
+                renderer.push_point_light(pos, 20.0, color, 4.0);
+            }
+        }
         self.soil.ice.render(renderer);
+        #[cfg(feature = "local-water-optics")]
+        renderer.set_water_rain(self.world.made.as_ref().map_or(0.0, |m| m.plan.dial(custom::dials::Dial::Rain)));
         self.render_weather(renderer);
         if self.world.map_id == MapId::AlienHive {
             self.cinematic.render(renderer);
@@ -3367,6 +3415,13 @@ impl Game {
         let ship = self.cabin.map(|c| (c.ship, self.vehicles.list[c.ship].yaw));
         self.ram_props();
         self.vehicles.update(dt, controls, &self.world, &mut self.allies, &mut self.effects);
+        for vehicle in &self.vehicles.list {
+            match vehicle.water_contact {
+                Some(vehicles::WaterContact::Impact(hit, size)) => water_contact::impact(&mut self.ordnance, &mut self.effects, hit, size),
+                Some(vehicles::WaterContact::Wake(at, size, course)) => self.ordnance.water_wake(at, size, course),
+                None => {}
+            }
+        }
         let turned = ship.map_or(0.0, |(v, yaw)| self.vehicles.list[v].yaw - yaw);
         if self.update_cabin(dt, turned) {
             return;
