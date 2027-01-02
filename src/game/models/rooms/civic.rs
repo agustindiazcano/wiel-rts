@@ -22,6 +22,16 @@ fn v(x: f32, y: f32) -> Vec2 {
     Vec2::new(x, y)
 }
 
+#[cfg(feature = "local-water-optics")]
+const FLOOR_POLISHED: u8 = wiel_engine::types::MAT_POLISHED_FLOOR;
+#[cfg(not(feature = "local-water-optics"))]
+const FLOOR_POLISHED: u8 = wiel_engine::types::MAT_CONCRETE;
+
+#[cfg(feature = "local-water-optics")]
+const FLOOR_WOOD_FINE: u8 = wiel_engine::types::MAT_WOOD_FINE;
+#[cfg(not(feature = "local-water-optics"))]
+const FLOOR_WOOD_FINE: u8 = wiel_engine::types::MAT_WOOD;
+
 /// Finish and color of a floor, and the paint of its walls.
 pub fn finish(u: Usage, k: usize) -> (Stuff, Rgb, Rgb) {
     match (u, k) {
@@ -33,6 +43,18 @@ pub fn finish(u: Usage, k: usize) -> (Stuff, Rgb, Rgb) {
         (Usage::Hospital, _) => (Stuff::Stone, [0.52, 0.55, 0.54], [0.70, 0.74, 0.72]),
         (_, 0) => (Stuff::Stone, [0.56, 0.52, 0.45], [0.68, 0.65, 0.59]),
         _ => (Stuff::Stone, [0.48, 0.47, 0.46], [0.66, 0.64, 0.60]),
+    }
+}
+
+/// Physical PBR material ID for civic building floors: marble/ceramic tile for mall concourses,
+/// hospital lobbies/corridors, and police station stone floors; varnished wood for wood accents.
+#[allow(dead_code)]
+pub const fn floor_material(u: Usage, k: usize) -> u8 {
+    match (u, k) {
+        (Usage::Police, 1) => wiel_engine::types::MAT_CLOTH,
+        (Usage::Police | Usage::Hospital | Usage::Mall | Usage::Barracks, _) => FLOOR_POLISHED,
+        (Usage::House | Usage::Homes, _) => FLOOR_WOOD_FINE,
+        _ => FLOOR_POLISHED,
     }
 }
 

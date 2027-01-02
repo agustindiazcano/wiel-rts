@@ -146,19 +146,19 @@ impl World {
         if made.plan.global_water() && custom::wet() {
             renderer.submit_uncullable(MeshId::Sea, plain);
         }
-        for water in &made.plan.water {
+        for (_index, water) in made.plan.water.iter().enumerate() {
             let [x, z] = water.center;
             let center = Vec3::new(x, water.level, z);
             let scale = Vec3::new(water.radius, 1.0, water.radius);
-            let [r, g, b] = water.palette.color();
+            let [r, g, b] = water.color();
             let transform = Mat4::from_scale_rotation_translation(scale, Quat::IDENTITY, center);
             let instance = InstanceRaw::new(transform, [r, g, b, 1.0]);
             #[cfg(feature = "local-water-optics")]
-            renderer.submit_water_body(MeshId::LocalWater, instance, wiel_engine::ocean::WaterBody {
+            renderer.submit_water_body_styled(MeshId::LocalWater, instance, wiel_engine::ocean::WaterBody {
                 center,
                 radius: water.radius,
-                palette: water.palette.optics(),
-            });
+                palette: water.optics(),
+            }, made.shores.sample(_index, water), water.waves);
             #[cfg(not(feature = "local-water-optics"))]
             renderer.submit(MeshId::LocalWater, instance, center, water.radius);
         }

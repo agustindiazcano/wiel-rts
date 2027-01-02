@@ -1,0 +1,84 @@
+# Run with an isolated empty --maps directory.
+# Verifies live editor water controls (global sea + selected local lake), undo/redo,
+# save/reopen, legacy key compatibility, neon test orbs, and shoreline rendering in High & Toaster.
+fixeddt 0.033333
+gfx high
+make new 1 small flat grass 4
+make set enemy_waves off
+make set global_water on
+make sea 18 0
+make raise -16 0 21 1.6
+make lower -16 0 10 1.1
+make lower 0 22 8 0.5
+make water place -16 0 9 8
+
+# 1. Global sea live edits: color, clarity, reflection, refraction, waves
+make water global
+make set water_color clear
+make water set clarity 0.90
+make water set reflection 0.45
+make water set refraction 1.35
+make water set waves 0.35
+hud off
+cam pose 4 10 18 18 0 0
+frames 10
+screenshot sandbox/out/water_live_global_clear_high.png
+
+make set water_color tropical
+make water set clarity 0.20
+make water set reflection 1.65
+make water set waves 0.95
+frames 10
+screenshot sandbox/out/water_live_global_tropical_high.png
+
+# Legacy key check in editor
+make set new_water_color mineral
+make water set clarity 0.75
+frames 8
+screenshot sandbox/out/water_live_global_mineral_high.png
+
+# Neon glow test orbs diving in and out of the sea
+make set hour 21.5
+make water neon on
+cam pose 12 8 14 22 0 0
+frames 24
+screenshot sandbox/out/water_live_neon_orbs_high.png
+make water neon off
+make set hour 13.0
+
+# 2. Selected local lake live edits + undo/redo + save/reopen
+make water select -16 0
+make water set color glacial
+make water set clarity 0.95
+make water set reflection 0.35
+make water set refraction 1.40
+make water set waves 0.25
+cam pose -20 12.4 5.8 -16 9 0
+frames 10
+screenshot sandbox/out/water_live_lake_clear_high.png
+
+make water set color turbid
+make water set clarity 0.10
+make water set reflection 1.50
+make water set waves 1.60
+frames 10
+screenshot sandbox/out/water_live_lake_turbid_high.png
+
+make water info
+editor undo
+make water info
+editor redo
+make water info
+editor save
+
+# Reopen saved map and verify both High and Toaster shorelines with the same camera
+map earth
+map made 1
+make water info
+hud off
+cam pose -20 12.4 5.8 -16 9 0
+frames 10
+screenshot sandbox/out/water_shore_after_high.png
+gfx toaster
+frames 8
+screenshot sandbox/out/water_shore_after_toaster.png

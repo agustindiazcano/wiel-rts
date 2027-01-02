@@ -7,7 +7,7 @@ use wiel_engine::characters::Frame;
 use wiel_engine::renderer::Renderer;
 
 use super::lab::solver::Backend;
-use super::ragdoll::{Form, Id, Land, Ragdolls};
+use super::ragdoll::{Form, Id, Land, Ragdolls, LIMBS};
 use super::shock::Shock;
 use super::soldier::{Outfit, FRAME};
 use super::world::World;
@@ -246,7 +246,12 @@ impl Limp {
         }
     }
 
+    #[cfg(test)]
     pub(super) fn step(&mut self, dt: f32, world: &World) {
+        self.step_with_contacts(dt, world, |_, _| {});
+    }
+
+    fn step_with_contacts(&mut self, dt: f32, world: &World, mut contact: impl FnMut(Vec3, f32)) {
         self.dt = dt;
         // Those that hit somebody alive on the ground, or who has just died there.
         for (at, impulse) in self.hits.drain(..) {
@@ -259,9 +264,36 @@ impl Limp {
         self.pool.sweep();
         self.plow(world);
         self.behind = (self.behind + dt).min(STEP * MAX_STEPS);
+        let wet = world.has_water_contacts();
         while self.behind >= STEP {
             self.behind -= STEP;
+            let mut before = [(0, [Vec3::ZERO; LIMBS], 0.0); MOVING];
+            let mut count = 0;
+            if wet {
+                for i in self.pool.moving_slots() {
+                    if let Some(points) = self.pool.water_points(i) {
+                        before[count] = (i, points, -self.pool.place(i).1.y);
+                        count += 1;
+                    }
+                }
+            }
             self.pool.step(STEP, world);
+            for (i, from, incoming) in &before[..count] {
+                let Some(to) = self.pool.water_points(*i) else { continue };
+                let first = from.iter().copied().zip(to).filter_map(|(a, b)| {
+                    let descent = a.y - b.y;
+                    let speed = (descent / STEP).max(*incoming);
+                    if speed < 1.5 {
+                        return None;
+                    }
+                    let hit = super::water_contact::entry(world, a, b)?;
+                    Some(((a.y - hit.y) / descent, hit, speed))
+                }).min_by(|a, b| a.0.total_cmp(&b.0));
+                if let Some((_, hit, speed)) = first {
+                    self.pool.mark_water_hit(*i);
+                    contact(hit, (speed * 0.065).clamp(0.32, 1.45));
+                }
+            }
         }
     }
 
@@ -331,7 +363,9 @@ impl Game {
         self.garrison.go_limp(limp);
         self.beach.go_limp(limp);
         self.dday.go_limp(limp);
-        limp.step(dt, &self.world);
+        limp.step_with_contacts(dt, &self.world, |hit, size| {
+            super::water_contact::impact(&mut self.ordnance, &mut self.effects, hit, size);
+        });
         limp.ms = start.elapsed().as_secs_f32() * 1e3;
     }
 }

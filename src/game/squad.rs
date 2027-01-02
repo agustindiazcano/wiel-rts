@@ -390,6 +390,18 @@ impl Squad {
         self.weigh_threat(allies, leader, zombies);
         self.heed_changes(allies, world);
         self.hold_posts(allies, leader, world, nav);
+        // When the player is swimming or diving, followers (Close or Bounds) leave land posts to swim along.
+        let leader_swimming = world
+            .water_sample(leader.pos)
+            .is_some_and(|w| w.swimmable && w.depth >= 0.85 && leader.y < w.surface_y - 0.50);
+        if self.follow != follow::Follow::Stay {
+            for a in allies.iter_mut() {
+                if a.ready() && a.order_pos.is_none() && (leader_swimming || a.stance.is_swimming()) {
+                    a.brain.post = None;
+                    a.brain.leave_cover();
+                }
+            }
+        }
         for i in 0..allies.len() {
             self.decide(i, dt, allies, leader, world, zombies, nav);
             self.consider_grenade(i, dt, allies, leader, world, zombies);
@@ -548,7 +560,7 @@ impl Squad {
         b.rise = (b.rise - dt).max(0.0);
         b.think -= dt;
         let a = &allies[i];
-        if !a.ready() {
+        if !a.ready() || a.stance.is_swimming() || a.urgent_surface {
             b.supporting = false;
             (b.goal, b.spot, b.go, b.posted) = (Goal::Escort, None, None, false);
             allies[i].brain = b;
@@ -641,6 +653,10 @@ impl Squad {
     #[allow(clippy::too_many_arguments)]
     fn choose(&mut self, i: usize, b: &mut Brain, allies: &[Ally], leader: Leader, anchor: Vec2, biters: Option<Biters>, risk: f32, world: &World, nav: &Nav) {
         let a = &allies[i];
+        if a.stance.is_swimming() || a.urgent_surface {
+            b.leave_cover();
+            return;
+        }
         let ordered = a.order_pos.is_some();
         // Sent there or told to stay: it does not go far from it.
         let fixed = ordered || b.post.is_some() && self.follow == follow::Follow::Stay;
@@ -936,6 +952,9 @@ impl Squad {
 
     #[allow(clippy::too_many_arguments)]
     fn posture(&self, a: &Ally, b: &Brain, speed: f32, foe: f32, leader: Leader, world: &World, zombies: &ZombieManager) -> Stance {
+        if a.stance.is_swimming() {
+            return a.stance;
+        }
         let lower = |s: Stance| if b.rise > 0.0 { if s == Stance::Prone { Stance::Crouched } else { Stance::Standing } } else { s };
         if self.holds_fire() {
             // Quiet, but it does not stay behind.

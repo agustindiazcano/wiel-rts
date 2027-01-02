@@ -33,7 +33,14 @@ use crate::game::sea_route;
 use crate::game::world::hull::{Hull, Owner};
 use crate::game::world::World;
 
+pub mod cargo;
+pub mod flight;
+pub mod interiors;
+pub mod ropes;
+pub mod seats;
 pub mod streets;
+pub mod uav;
+pub mod weapons;
 mod damage;
 mod fire;
 mod rollover;
@@ -50,6 +57,8 @@ pub enum VehicleKind {
     /// The lander of the marines: ten seats in its cabin, a cockpit and a ramp.
     Dropship,
     Boat,
+    /// Compact personal watercraft: fast carving, shallow draft, wave-crest hopping.
+    JetSki,
     Motorcycle,
     Car,
     Van,
@@ -157,6 +166,10 @@ const BOAT: Spec = Spec {
     name: "BOAT", speed: 19.0, back: 5.0, strafe: 0.0, turn: 0.95, climb: 0.0, agility: 0.75, room: 6.0, clearance: 2.4,
     body: (1.6, -5.0, 5.0), pick: (0.9, 3.8), seats: &BOAT_SEATS, helm: BOAT_HELM, ride: Ride::Standing,
 };
+const JET_SKI: Spec = Spec {
+    name: "JET SKI", speed: 32.0, back: 7.0, strafe: 0.0, turn: 2.6, climb: 0.0, agility: 2.4, room: 2.6, clearance: 1.0,
+    body: (0.55, -1.45, 1.45), pick: (0.55, 1.5), seats: &JETSKI_SEATS, helm: JETSKI_HELM, ride: Ride::Sitting,
+};
 
 impl VehicleKind {
     pub fn mount(self) -> Option<&'static Mount> {
@@ -183,6 +196,7 @@ impl VehicleKind {
             Self::Suv => &wheels::SUV,
             Self::PanelVan => &wheels::PANEL_VAN,
             Self::Boat => &BOAT,
+            Self::JetSki => &JET_SKI,
             Self::Motorcycle => &wheels::MOTORCYCLE,
             Self::Car => &wheels::CAR,
             Self::Van => &wheels::VAN,
@@ -196,6 +210,10 @@ impl VehicleKind {
 
     pub fn flies(self) -> bool {
         matches!(self, Self::BlackHawk | Self::LittleBird | Self::Osprey | Self::Dropship)
+    }
+
+    pub fn floats(self) -> bool {
+        matches!(self, Self::Boat | Self::JetSki)
     }
 }
 
@@ -291,27 +309,59 @@ pub struct Vehicle {
     pub on_ramp: bool,
     /// On the ground in the last frame.
     landed: bool,
+    /// Ground/water contact state for suspension, jumps, and wave-crest hopping.
+    pub grounded: bool,
+    /// Vertical visual suspension compression offset (meters) and velocity (m/s).
+    pub suspension_offset: f32,
+    pub suspension_vel: f32,
+    /// True while sliding/drifting laterally under handbrake or high slip.
+    pub drifting: bool,
+    /// Motocross wheelie pitch offset (negative = nose up).
+    pub wheelie: f32,
     /// Flies without leaning, for who stands inside.
     pub steady: bool,
     /// Meters that it went down in the water; what sinks does not come back.
     pub sunk: f32,
+    pub(super) water_contact: Option<WaterContact>,
+    /// Contiguous occupant slot span in `Vehicles::seats`.
+    pub seat_span: Option<seats::SeatSpan>,
+    /// Direct-control FPS-style weapon state for armed vehicles.
+    pub direct_weapon: weapons::DirectWeaponState,
+    /// Selectable AI loiter/orbit/hold behavior mode.
+    pub ai_mode: weapons::AiBehavior,
+    /// Helicopter fast-rope deployment and descending rider state.
+    pub fast_rope: ropes::FastRopeState,
+    /// Helicopter winch / sling-load suspended cargo state.
+    pub sling_load: ropes::SlingLoadState,
+}
+
+#[derive(Copy, Clone, Debug)]
+pub(super) enum WaterContact {
+    Impact(Vec3, f32),
+    Wake(Vec3, f32, Vec2),
 }
 
 impl Vehicle {
     pub fn new(kind: VehicleKind, at: Vec2, yaw: f32) -> Self {
-        let y = if kind != VehicleKind::Boat { terrain_height(at.x, at.y) } else { 0.0 };
+        let y = if !kind.floats() { terrain_height(at.x, at.y) } else { 0.0 };
         let max_hp = match kind {
             VehicleKind::Tank | VehicleKind::MediumTank => 900.0,
             VehicleKind::Apc | VehicleKind::Dropship | VehicleKind::Osprey | VehicleKind::BlackHawk => 500.0,
             VehicleKind::Truck | VehicleKind::Bus | VehicleKind::SchoolBus | VehicleKind::Dozer | VehicleKind::Earthmover | VehicleKind::Humvee => 360.0,
-            VehicleKind::Motorcycle => 120.0,
+            VehicleKind::Motorcycle | VehicleKind::JetSki => 120.0,
             _ => 240.0,
         };
+        let direct_weapon = weapons::mount_spec(kind)
+            .map(weapons::DirectWeaponState::new)
+            .unwrap_or_default();
         Self {
             kind, pos: Vec3::new(at.x, y, at.y), vel: Vec3::ZERO, yaw, pitch: 0.0, roll: 0.0, power: 0.0, spin: 0.6, tilt: 0.0,
             selected: false, order: None, route: sea_route::Route::default(),
             faults: Default::default(), blaze: Default::default(), cannon_delay: 0.0, tip: Default::default(), fuel: 1.0, hp: max_hp, max_hp, look: (MeshId::Saloon, 1.0, [1.0; 4]), braking: false, last_track_pos: None, steer: 0.0, heading: Vec2::ZERO, stuck: 0.0, tries: 0, side: 0.0, gun: (yaw, 0.0), lift: 0.0, belts: [0.0; 2], reload: 0.0,
-            ramp: 1.0, ramp_down: true, on_ramp: false, landed: true, steady: false, sunk: 0.0,
+            ramp: 1.0, ramp_down: true, on_ramp: false, landed: true, grounded: true, suspension_offset: 0.0, suspension_vel: 0.0, drifting: false, wheelie: 0.0, steady: false, sunk: 0.0, water_contact: None,
+            seat_span: None, direct_weapon, ai_mode: weapons::AiBehavior::Idle,
+            fast_rope: ropes::FastRopeState::default(),
+            sling_load: ropes::SlingLoadState::default(),
         }
     }
 
@@ -383,7 +433,7 @@ impl Vehicle {
 
     /// What the driver sees from.
     pub fn eye(&self) -> Vec3 {
-        self.helm() + self.rotation() * if self.kind == VehicleKind::Motorcycle { Vec3::new(0.0, 0.55, 0.65) } else { Vec3::Y * 1.52 }
+        self.helm() + self.rotation() * if matches!(self.kind, VehicleKind::Motorcycle | VehicleKind::JetSki) { Vec3::new(0.0, 0.55, 0.65) } else { Vec3::Y * 1.52 }
     }
 
     /// People can get in and out: standing on something solid, or next to it for a boat.
@@ -479,7 +529,7 @@ impl Vehicle {
             VehicleKind::LittleBird => self.at(Vec2::new(side * 2.0, 0.3)),
             VehicleKind::Osprey => self.at(Vec2::new(side * 0.5, -9.2)),
             VehicleKind::Dropship => self.at(Vec2::new(side * 0.5, -7.4)),
-            VehicleKind::Boat => self.shore(world),
+            VehicleKind::Boat | VehicleKind::JetSki => self.shore(world),
             _ => self.at(Vec2::new(side * (self.spec().body.0 + 0.8), 0.0)),
         }
     }
@@ -495,6 +545,7 @@ impl Vehicle {
         (self.pos, self.yaw, self.pitch, self.roll, self.order, self.tip) = (at, yaw, 0.0, 0.0, None, Default::default());
         self.vel = if aloft { Quat::from_rotation_y(yaw) * Vec3::new(0.0, 0.0, 46.0) } else { Vec3::ZERO };
         (self.power, self.landed) = (if aloft { 1.0 } else { self.power }, !aloft);
+        (self.grounded, self.suspension_offset, self.suspension_vel, self.drifting, self.wheelie) = (!aloft, 0.0, 0.0, false, 0.0);
         (self.ramp, self.ramp_down) = if aloft { (0.0, false) } else { (1.0, true) };
     }
 
@@ -531,7 +582,8 @@ impl Vehicle {
         let floor = terrain_height(self.pos.x, self.pos.z);
         let grounded = self.grounded(world);
         // Without a pilot the engine only stops on the ground.
-        let run = driven.is_some() || !grounded;
+        let wrecked = self.hp <= 0.0;
+        let run = !wrecked && (driven.is_some() || !grounded);
         self.power = (self.power + if run { dt / 2.6 } else { -dt / 5.0 }).clamp(0.0, 1.0);
         let rate = if self.kind == VehicleKind::LittleBird { 34.0 } else { 24.0 };
         self.spin = (self.spin + dt * rate * self.power * self.power) % TAU;
@@ -558,7 +610,11 @@ impl Vehicle {
         let ease = 1.0 - (-spec.agility * dt).exp();
         self.vel.x += (want.x - self.vel.x) * ease;
         self.vel.z += (want.z - self.vel.z) * ease;
-        self.vel.y += (c.lift * spec.climb * fast - self.vel.y) * (1.0 - (-2.2 * dt).exp());
+        if wrecked {
+            self.vel.y = (self.vel.y - 9.81 * dt).max(-48.0);
+        } else {
+            self.vel.y += (c.lift * spec.climb * fast - self.vel.y) * (1.0 - (-2.2 * dt).exp());
+        }
         let accel = Quat::from_rotation_y(-self.yaw) * ((self.vel - before) / dt.max(1e-4));
         let local = Quat::from_rotation_y(-self.yaw) * self.vel;
         let lean = 1.0 - (-3.0 * dt).exp();
@@ -591,7 +647,27 @@ impl Vehicle {
         self.pos.z = self.pos.z.clamp(-limit, limit);
         let floor = terrain_height(self.pos.x, self.pos.z);
         // Over the sea it stops just above the waves.
-        let lowest = if strange { floor.max(hive_world::WATER + 0.4) } else if world.walkable(self.xz()) { floor } else { floor + 1.6 };
+        let surface = super::water_contact::level(world, self.pos);
+        let lowest = if strange {
+            floor.max(hive_world::WATER + 0.4)
+        } else if wrecked {
+            surface.unwrap_or(floor).max(floor)
+        } else if world.walkable(self.xz()) {
+            floor.max(surface.map_or(floor, |level| level + 1.6))
+        } else {
+            surface.map_or(floor + 1.6, |level| floor.max(level + 1.6))
+        };
+        let descent = -self.vel.y;
+        if descent > 2.5 {
+            let impact = super::water_contact::entry(world, from, self.pos).or_else(|| {
+                let level = surface?;
+                (self.pos.y < lowest && (lowest - level - 1.6).abs() < 0.001 && from.y > lowest)
+                    .then_some(self.pos.with_y(level))
+            });
+            if let Some(hit) = impact {
+                self.water_contact = Some(WaterContact::Impact(hit, (0.65 + descent * 0.095).min(3.2)));
+            }
+        }
         if self.pos.y < lowest {
             self.pos.y = self.pos.y.max(lowest);
             self.vel.y = self.vel.y.max(0.0);
@@ -601,24 +677,52 @@ impl Vehicle {
 
     fn sail(&mut self, dt: f32, driven: Option<Controls>, world: &World, time: f32) {
         let c = driven.unwrap_or_default();
+        let is_jetski = self.kind == VehicleKind::JetSki;
+        let spec = self.spec();
+        let draft = if is_jetski { 0.22 } else { 0.35 };
+        let half_len = if is_jetski { 1.35 } else { 4.5 };
+        let half_beam = if is_jetski { 0.55 } else { 1.6 };
+        let max_bank = if is_jetski { 0.66 } else { 0.24 }; // ~38 deg inward banking on JetSki
+        let plane_lift = if is_jetski { 0.16 } else { 0.12 };
+        let hull_probes = if is_jetski { [-1.2f32, 0.0, 1.2] } else { [-3.8, 0.0, 3.8] };
+        let hull_margin = if is_jetski { 1.0 } else { 2.4 };
+
         self.power += ((c.forward.abs().max(if driven.is_some() { 0.25 } else { 0.0 })) - self.power) * (1.0 - (-2.0 * dt).exp());
         let ahead = Quat::from_rotation_y(self.yaw) * Vec3::Z;
-        let along = self.vel.dot(ahead);
-        // It answers the wheel only while the water runs past it.
-        self.yaw += c.turn * (along / 7.0).clamp(-0.5, 1.0) * 0.95 * dt;
+        let mut along = self.vel.dot(ahead);
+
+        if self.grounded {
+            // Jet ski carves briskly with jet thrust; boat answers the rudder as water flows past.
+            let turn_auth = if is_jetski {
+                let speed_k = (along.abs() / 3.5).clamp(0.28, 1.0);
+                if along < -0.4 { -speed_k } else { speed_k }
+            } else {
+                (along / 7.0).clamp(-0.5, 1.0)
+            };
+            self.yaw += c.turn * turn_auth * spec.turn * dt;
+            let ahead = Quat::from_rotation_y(self.yaw) * Vec3::Z;
+            let push = c.forward * if c.forward > 0.0 { spec.speed } else { spec.back };
+            along = along + (push - along) * (1.0 - (-spec.agility * dt).exp());
+            let slip = self.vel - ahead * self.vel.dot(ahead);
+            let slip_damp = if is_jetski { -4.2 } else { -2.4 };
+            let xz_vel = ahead * along + Vec3::new(slip.x, 0.0, slip.z) * (slip_damp * dt).exp();
+            self.vel.x = xz_vel.x;
+            self.vel.z = xz_vel.z;
+        } else {
+            // Airborne off a wave crest: preserve horizontal momentum under light air drag.
+            let air_drag = (-0.15 * dt).exp();
+            self.vel.x *= air_drag;
+            self.vel.z *= air_drag;
+        }
+
         let ahead = Quat::from_rotation_y(self.yaw) * Vec3::Z;
-        let push = c.forward * if c.forward > 0.0 { BOAT.speed } else { BOAT.back };
-        let along = along + (push - along) * (1.0 - (-0.75 * dt).exp());
-        // The hull slides sideways a little when it turns.
-        let slip = self.vel - ahead * self.vel.dot(ahead);
-        self.vel = ahead * along + slip * (-2.4 * dt).exp();
-        self.vel.y = 0.0;
         let from = self.pos;
-        self.pos += self.vel * dt;
+        self.pos.x += self.vel.x * dt;
+        self.pos.z += self.vel.z * dt;
         if world.map_id == MapId::Carrier {
-            for reach in [3.8f32, 0.0, -3.8] {
+            for reach in hull_probes {
                 let p = self.xz() + Vec2::new(ahead.x, ahead.z) * reach;
-                let push = keep_out(p, 2.4) - p;
+                let push = keep_out(p, hull_margin) - p;
                 if push != Vec2::ZERO {
                     self.pos += Vec3::new(push.x, 0.0, push.y);
                     let n = Vec3::new(push.x, 0.0, push.y).normalize_or_zero();
@@ -629,39 +733,96 @@ impl Vehicle {
         let limit = world.arena_half_size;
         self.pos.x = self.pos.x.clamp(-limit, limit);
         self.pos.z = self.pos.z.clamp(-limit, limit);
-        if let Some(made) = &world.made {
-            let along = Vec2::new(ahead.x, ahead.z);
+
+        let ahead2 = Vec2::new(ahead.x, ahead.z);
+        let fast = (along / spec.speed).clamp(0.0, 1.0);
+        let (wave_y, wave_pitch, wave_roll) = if let Some(made) = &world.made {
             let center = self.xz();
             let bed = terrain_height(center.x, center.y);
             let water = made.plan.water_at(center, bed);
-            let floats = water.filter(|surface| [-3.8, 0.0, 3.8].into_iter().all(|offset| {
-                let p = center + along * offset;
+            let floats = water.filter(|surface| hull_probes.into_iter().all(|offset| {
+                let p = center + ahead2 * offset;
                 let bed = terrain_height(p.x, p.y);
-                surface.level - bed >= 0.35 && made.plan.water_at(p, bed).is_some_and(|s| s.level == surface.level)
+                surface.level - bed >= draft && made.plan.water_at(p, bed).is_some_and(|s| s.level == surface.level)
             }));
             if let Some(surface) = floats {
-                self.pos.y = surface.level;
+                let sea = made.plan.sea(time);
+                let base_level = surface.level;
+                crate::game::lab::water::ride_waves_5pt(
+                    center,
+                    ahead2,
+                    half_len,
+                    half_beam,
+                    |p| {
+                        let wave = if let Some(sea) = sea {
+                            sea.surface(p).x
+                        } else {
+                            0.05 * (time * 1.4 + p.x * 0.24 + p.y * 0.19).sin()
+                                + 0.03 * (time * 2.2 - p.x * 0.16 + p.y * 0.26).sin()
+                        };
+                        base_level + wave
+                    },
+                )
             } else {
                 self.pos = from;
                 self.vel = Vec3::ZERO;
+                self.grounded = true;
                 let bed = terrain_height(from.x, from.z);
                 self.pos.y = made.plan.water_at(self.xz(), bed).map_or(bed, |s| s.level);
+                return;
             }
-            return;
+        } else {
+            crate::game::lab::water::ride_waves_5pt(
+                self.xz(),
+                ahead2,
+                half_len,
+                half_beam,
+                |p| 0.07 * (time * 1.3 + p.x * 0.22 + p.y * 0.18).sin() + 0.04 * (time * 2.1 + 1.0 - p.x * 0.15 + p.y * 0.28).sin(),
+            )
+        };
+
+        let target_y = wave_y + plane_lift * fast;
+        let ease = 1.0 - (if is_jetski { -6.5 } else { -3.0 } * dt).exp();
+
+        if self.grounded {
+            // Wave-crest hopping: hitting a steep wave crest at high speed launches airborne.
+            let crest_thresh = if is_jetski { 0.55 } else { 0.80 };
+            let slope_up = -wave_pitch; // positive when bow is higher than stern
+            let drop_gap = self.pos.y - target_y;
+            if fast > crest_thresh && (slope_up > 0.065 || drop_gap > 0.18) {
+                let launch_vy = (along * slope_up.max(0.08) * if is_jetski { 1.15 } else { 0.65 })
+                    .clamp(if is_jetski { 1.8 } else { 1.1 }, if is_jetski { 6.2 } else { 3.2 });
+                self.grounded = false;
+                self.vel.y = launch_vy;
+                self.pos.y += self.vel.y * dt;
+            } else {
+                self.pos.y = target_y;
+                self.vel.y = 0.0;
+                let bow_lift = if is_jetski { -0.14 } else { -0.10 } * fast;
+                self.pitch += (bow_lift + wave_pitch - self.pitch) * ease;
+                self.roll += (-c.turn * max_bank * fast + wave_roll - self.roll) * ease;
+            }
+        } else {
+            self.vel.y -= 9.81 * dt;
+            self.pos.y += self.vel.y * dt;
+            if is_jetski && driven.is_some() {
+                // Mid-air pitch (W/S) and roll/whip (A/D) control on JetSki jumps.
+                self.pitch = (self.pitch + c.forward * 1.8 * dt).clamp(-0.65, 0.55);
+                self.roll = (self.roll - c.turn * 2.2 * dt).clamp(-0.75, 0.75);
+            }
+            if self.pos.y <= target_y {
+                let impact_vy = -self.vel.y;
+                if impact_vy > 1.6 {
+                    self.water_contact = Some(WaterContact::Impact(
+                        self.pos.with_y(wave_y),
+                        (0.42 + impact_vy * 0.18).min(2.2),
+                    ));
+                }
+                self.pos.y = target_y;
+                self.vel.y = 0.0;
+                self.grounded = true;
+            }
         }
-        let fast = (along / BOAT.speed).clamp(0.0, 1.0);
-        // 5-point wave riding (`rideWaves`): hull lifts to mean wave height and tilts with wave slope.
-        let (wave_y, wave_pitch, wave_roll) = crate::game::lab::water::ride_waves_5pt(
-            self.xz(),
-            Vec2::new(ahead.x, ahead.z),
-            4.5,
-            1.6,
-            |p| 0.07 * (time * 1.3 + p.x * 0.22 + p.y * 0.18).sin() + 0.04 * (time * 2.1 + 1.0 - p.x * 0.15 + p.y * 0.28).sin(),
-        );
-        self.pos.y = wave_y + 0.12 * fast;
-        let ease = 1.0 - (-3.0 * dt).exp();
-        self.pitch += (-0.10 * fast + wave_pitch - self.pitch) * ease;
-        self.roll += (-c.turn * 0.24 * fast + wave_roll - self.roll) * ease;
     }
 
     /// Controls that carry out the order of an aircraft. Drops the order once it is done.
@@ -778,6 +939,10 @@ pub struct Vehicles {
     pub shells: Vec<Shell>,
     /// Aircraft lift-offs since the last sound update.
     pub takeoffs: Vec<Vec3>,
+    /// Zero-allocation occupant seat pool indexed by each `Vehicle::seat_span`.
+    pub seats: seats::SeatPool,
+    /// Per-vehicle universal cargo inventory pool aligned with `self.list`.
+    pub cargo: cargo::CargoPool,
 }
 
 /// Shell of a tank: muzzle, where it hits, and radius and damage there.
@@ -788,6 +953,15 @@ pub struct Shell {
 }
 
 impl Vehicles {
+    /// Sandbox setup for a real physics-driven wreck.
+    pub(super) fn drop_disabled_aircraft(&mut self, at: Vec3) {
+        let mut aircraft = Vehicle::new(VehicleKind::BlackHawk, Vec2::new(at.x, at.z), 0.0);
+        aircraft.pos.y = at.y;
+        aircraft.vel.y = -12.0;
+        aircraft.hurt_hull(1e6, true);
+        self.list.push(aircraft);
+    }
+
     /// Leaves an empty one at `at`.
     pub fn park(&mut self, kind: VehicleKind, at: Vec2, yaw: f32) {
         // The kinds that roll do not say which model they are.
@@ -802,14 +976,52 @@ impl Vehicles {
         }
     }
 
+    /// Ensures every vehicle in `self.list` has an allocated `seat_span` and matching `CargoPool` slot.
+    pub fn ensure_pools(&mut self) {
+        while self.cargo.len() < self.list.len() {
+            let kind = self.list[self.cargo.len()].kind;
+            self.cargo.push_for(kind);
+        }
+        for v in &mut self.list {
+            if v.seat_span.is_none() {
+                v.seat_span = self.seats.alloc(v.kind);
+            }
+        }
+    }
+
     pub fn reset(&mut self, map: MapId, allies: &mut AllyManager) {
         self.six_dof = None;
         self.list.clear();
+        self.seats = seats::SeatPool::new();
+        self.cargo.clear();
         self.takeoffs.clear();
         self.takeoffs.reserve(4);
         (self.driving, self.taken, self.inside, self.stepping) = (None, None, None, None);
         match map {
             MapId::Carrier => {}
+            MapId::AirfieldRange => {
+                // Helipads: Black Hawk, Little Bird, V-22 Osprey
+                self.list.push(Vehicle::new(VehicleKind::BlackHawk, Vec2::new(190.0, -210.0), -FRAC_PI_2));
+                self.list.push(Vehicle::new(VehicleKind::LittleBird, Vec2::new(190.0, -110.0), -FRAC_PI_2));
+                self.list.push(Vehicle::new(VehicleKind::Osprey, Vec2::new(340.0, -210.0), -FRAC_PI_2));
+                // Launch Pad: Marine Dropship
+                self.list.push(Vehicle::new(VehicleKind::Dropship, Vec2::new(620.0, -130.0), 0.0));
+                // Motor Pool: Battle Tank, Medium Tank, APC, Humvee, Motorcycle, Cars, Ambulance, Buses, Truck
+                self.park(VehicleKind::Tank, Vec2::new(-380.0, -85.0), 0.0);
+                self.park(VehicleKind::MediumTank, Vec2::new(-355.0, -85.0), 0.0);
+                self.park(VehicleKind::Apc, Vec2::new(-330.0, -85.0), 0.0);
+                self.park(VehicleKind::Humvee, Vec2::new(-305.0, -85.0), 0.0);
+                self.park(VehicleKind::Motorcycle, Vec2::new(-280.0, -85.0), 0.0);
+                self.leave(MeshId::Saloon, Vec2::new(-260.0, -85.0), 0.0);
+                self.leave(MeshId::Ambulance, Vec2::new(-240.0, -85.0), 0.0);
+                self.leave(MeshId::Truck, Vec2::new(-215.0, -85.0), 0.0);
+                self.leave(MeshId::SchoolBus, Vec2::new(-185.0, -85.0), 0.0);
+                self.leave(MeshId::Bus, Vec2::new(-155.0, -85.0), 0.0);
+                // Naval Harbor: Assault Boat
+                self.list.push(Vehicle::new(VehicleKind::Boat, Vec2::new(0.0, 390.0), 0.0));
+                self.ensure_pools();
+                return;
+            }
             MapId::Desert => {
                 for (at, yaw) in [(Vec2::new(-13.0, 4.0), 0.4), (Vec2::new(14.0, 4.0), -0.3)] {
                     self.leave(MeshId::Dozer, at, yaw);
@@ -959,7 +1171,7 @@ impl Vehicles {
             VehicleKind::LittleBird => car.pos + Quat::from_rotation_y(car.yaw) * Vec3::new(side * 2.4, 0.0, 1.2 - (k / 2) as f32 * 1.3),
             VehicleKind::Dropship => car.pos + Quat::from_rotation_y(car.yaw) * Vec3::new(((k % 4) as f32 - 1.5) * 1.3, 0.0, -8.0 - (k / 4) as f32 * 1.4),
             VehicleKind::Osprey => car.pos + Quat::from_rotation_y(car.yaw) * Vec3::new(((k % 4) as f32 - 1.5) * 1.3, 0.0, -10.2 - (k / 4) as f32 * 1.4),
-            VehicleKind::Boat => {
+            VehicleKind::Boat | VehicleKind::JetSki => {
                 let shore = car.shore(world);
                 let inland = (shore - car.xz()).normalize_or(Vec2::X);
                 let q = shore + inland * (1.0 + (k / 4) as f32 * 1.5) + inland.perp() * ((k % 4) as f32 - 1.5) * 1.5;
@@ -1164,7 +1376,7 @@ impl Vehicles {
                 a.yaw = car.yaw + out * match car.kind {
                     VehicleKind::LittleBird => FRAC_PI_2,
                     VehicleKind::Boat => 0.6,
-                    VehicleKind::Motorcycle => 0.0,
+                    VehicleKind::Motorcycle | VehicleKind::JetSki => 0.0,
                     _ => 1.1,
                 };
             }
@@ -1189,6 +1401,7 @@ impl Vehicles {
             let boarding = allies.allies.iter().any(|a| a.boarding == Some(i as u8));
             let mine = self.driving == Some(i);
             let v = &mut self.list[i];
+            v.water_contact = None;
             if mine && (controls.forward != 0.0 || controls.strafe != 0.0 || controls.turn != 0.0 || controls.lift != 0.0) {
                 v.order = None;
             }
@@ -1215,7 +1428,7 @@ impl Vehicles {
             let driven = driven.filter(|_| v.fuel > 0.0 && v.hp > 0.0 && v.faults.engine < 110.0 && !v.overturned());
             if v.kind.rolls() {
                 v.roll_on(dt, driven, world);
-                if puff && v.speed() > 1.2 && world.soft_ground(v.xz()) {
+                if puff && v.grounded && v.speed() > 1.2 && (world.soft_ground(v.xz()) || v.drifting) {
                     let snow = matches!(world.map_id, MapId::Antarctica | MapId::SnowTown);
                     effects.spawn_tire_track(v.pos, v.yaw, v.spec().body.0 * 0.72, snow, &mut v.last_track_pos);
                 }
@@ -1245,13 +1458,25 @@ impl Vehicles {
             } else {
                 v.sail(dt, driven, world, self.time);
                 let speed = v.speed();
-                if puff && speed > 3.0 {
-                    let rot = v.rotation();
-                    let k = (speed / BOAT.speed).min(1.0);
-                    for s in [-1.0f32, 1.0] {
-                        effects.spawn_spray(v.pos + rot * Vec3::new(s * 1.5, 0.2, 2.6), rot * Vec3::new(s * 4.0 * k, 2.6 * k, -1.0), 0.45 + 0.35 * k);
+                let is_jetski = v.kind == VehicleKind::JetSki;
+                let top_speed = v.spec().speed;
+                if v.grounded && speed > 3.0 && v.water_contact.is_none() && (self.time * 5.0).floor() != ((self.time - dt).max(0.0) * 5.0).floor() {
+                    let course = Vec2::new(v.vel.x, v.vel.z).normalize_or_zero();
+                    let stern_off = if is_jetski { 1.5 } else { 4.0 };
+                    let stern = v.pos - Vec3::new(course.x, 0.0, course.y) * stern_off;
+                    if let Some(level) = super::water_contact::level(world, stern) {
+                        let wake_size = if is_jetski { 0.30 + 0.65 * (speed / top_speed).min(1.0) } else { 0.48 + (speed / top_speed).min(1.0) };
+                        v.water_contact = Some(WaterContact::Wake(stern.with_y(level), wake_size, course));
                     }
-                    effects.spawn_spray(v.pos + rot * Vec3::new(0.0, 0.1, -5.4), rot * Vec3::new(0.0, 1.8 * k, -4.0 * k), 0.8);
+                }
+                if puff && v.grounded && speed > 3.0 {
+                    let rot = v.rotation();
+                    let k = (speed / top_speed).min(1.0);
+                    let (side_x, bow_z, stern_z, scale) = if is_jetski { (0.58, 0.8, -1.65, 0.55) } else { (1.5, 2.6, -5.4, 1.0) };
+                    for s in [-1.0f32, 1.0] {
+                        effects.spawn_spray(v.pos + rot * Vec3::new(s * side_x, 0.16, bow_z), rot * Vec3::new(s * 4.0 * k, 2.6 * k, -1.0), (0.45 + 0.35 * k) * scale);
+                    }
+                    effects.spawn_spray(v.pos + rot * Vec3::new(0.0, 0.1, stern_z), rot * Vec3::new(0.0, 2.2 * k, -4.5 * k), 0.8 * scale);
                 }
             }
         }
@@ -1269,7 +1494,7 @@ impl Vehicles {
             }
             let goal = car.door(i, world);
             a.order(goal, goal);
-            let reach = if car.kind == VehicleKind::Boat { BOARD_REACH } else { 1.9 };
+            let reach = if car.kind.floats() { BOARD_REACH } else { 1.9 };
             // The tiltrotor only opens at the back.
             let there = if matches!(car.kind, VehicleKind::Osprey | VehicleKind::Dropship) { a.pos.distance(goal) < 1.5 && car.is_open() } else { car.gap(a.pos) < reach };
             if there {
@@ -1372,7 +1597,7 @@ impl Vehicles {
     pub fn push_out(&self, p: Vec2, radius: f32, world: &World) -> Vec2 {
         let floor = terrain_height(p.x, p.y);
         let mut p = p;
-        for v in self.list.iter().filter(|v| v.kind != VehicleKind::Boat && v.pos.y - floor < 1.5 && v.sunk < 0.5) {
+        for v in self.list.iter().filter(|v| !v.kind.floats() && v.pos.y - floor < 1.5 && v.sunk < 0.5) {
             if let Some(out) = v.hull(p, radius) {
                 p = world.resolve_circle(out, radius);
             }
@@ -1382,7 +1607,7 @@ impl Vehicles {
 
     /// Boxes of all of them, for who walks around or stands on top.
     pub fn list_hulls(&self, world: &mut World) {
-        for (i, v) in self.list.iter().enumerate().filter(|(_, v)| v.kind != VehicleKind::Boat && v.sunk < 0.5) {
+        for (i, v) in self.list.iter().enumerate().filter(|(_, v)| !v.kind.floats() && v.sunk < 0.5) {
             let (center, body, top, base_y) = v.hull_box();
             world.add_hull(Hull::new(Owner::Vehicle(i), Vec3::new(center.x, base_y, center.y), v.yaw, body, top, Vec2::new(v.vel.x, v.vel.z)).shaped(v.model()));
         }
@@ -1393,6 +1618,7 @@ impl Vehicles {
         let v = self.list.iter().filter(|v| v.power > 0.05).min_by(|a, b| a.pos.distance_squared(ear).total_cmp(&b.pos.distance_squared(ear)))?;
         let (gain, pitch) = match v.kind {
             VehicleKind::Boat => (0.75, 1.0 + 0.55 * v.power),
+            VehicleKind::JetSki => (0.68, 1.25 + 1.15 * v.power),
             VehicleKind::Motorcycle => (0.60, 1.1 + 1.3 * v.power),
             _ if v.kind.rolls() => (0.55, 0.60 + 0.80 * v.power),
             _ => (1.2, 0.35 + 0.27 * v.power),
@@ -1470,6 +1696,7 @@ impl Vehicles {
                     }
                 }
                 VehicleKind::Boat => renderer.submit_moving(MeshId::AssaultBoat, plain(model), prev_model, v.pos + Vec3::Y, 6.4),
+                VehicleKind::JetSki => renderer.submit_moving(MeshId::JetSki, plain(model), prev_model, v.pos + Vec3::Y * 0.45, 2.0),
                 _ => v.render_wheels(renderer, dt),
             }
             if v.selected {
@@ -1592,5 +1819,80 @@ mod tests {
             let v = cars.list[3];
             assert!(!v.ordered() && v.xz().distance(end) < 16.0, "to {goal}: stopped at {} instead of {end}", v.pos);
         }
+    }
+
+    #[test]
+    fn jetski_carves_banks_jumps_and_rides_waves_on_sea_and_custom_maps() {
+        let (world, mut cars, mut squad, mut fx) = scene();
+        let idx = cars.list.len();
+        cars.list.push(Vehicle::new(VehicleKind::JetSki, Vec2::new(120.0, -140.0), 0.0));
+        cars.driving = Some(idx);
+
+        // Accelerate to high speed on OPEN SEA.
+        let mut saw_wave_motion = false;
+        let mut min_y = f32::MAX;
+        let mut max_y = f32::MIN;
+        for _ in 0..180 {
+            cars.update(DT, Controls { forward: 1.0, ..Default::default() }, &world, &mut squad, &mut fx);
+            let y = cars.list[idx].pos.y;
+            min_y = min_y.min(y);
+            max_y = max_y.max(y);
+        }
+        assert!(cars.list[idx].speed() > 24.0, "JetSki must reach high planing speed: {}", cars.list[idx].speed());
+        if max_y - min_y > 0.02 {
+            saw_wave_motion = true;
+        }
+        assert!(saw_wave_motion, "JetSki must ride waves on OPEN SEA: y in [{min_y}, {max_y}]");
+
+        // Sharp carving turn banks strongly inward.
+        let yaw_before = cars.list[idx].yaw;
+        for _ in 0..45 {
+            cars.update(DT, Controls { forward: 1.0, turn: 1.0, ..Default::default() }, &world, &mut squad, &mut fx);
+        }
+        assert!(cars.list[idx].yaw - yaw_before > 0.7, "JetSki must carve sharply: dyaw={}", cars.list[idx].yaw - yaw_before);
+        assert!(cars.list[idx].roll < -0.25, "JetSki must bank inward into a left turn: roll={}", cars.list[idx].roll);
+
+        // Wave-crest jump splashdown produces a water impact.
+        cars.list[idx].grounded = false;
+        cars.list[idx].pos.y = 1.6;
+        cars.list[idx].vel.y = 2.0;
+        let mut splashed = false;
+        for _ in 0..120 {
+            cars.update(DT, Controls { forward: 0.5, ..Default::default() }, &world, &mut squad, &mut fx);
+            if matches!(cars.list[idx].water_contact, Some(WaterContact::Impact(..))) {
+                splashed = true;
+                break;
+            }
+        }
+        assert!(splashed && cars.list[idx].grounded, "JetSki landing from wave jump must splash down cleanly");
+
+        // Custom map wave riding for boats & jet skis.
+        let mut made = crate::game::custom::Made::new(
+            0,
+            crate::game::custom::Recipe {
+                size: crate::game::custom::Size::Small,
+                shape: crate::game::custom::Shape::Flat,
+                ground: crate::game::custom::Ground::Sand,
+                seed: 1,
+            },
+        );
+        let lake_level = terrain_height(0.0, 0.0) + 6.0;
+        made.plan.water.push(crate::game::custom::water::Body::new(
+            [0.0, 0.0],
+            45.0,
+            lake_level,
+            crate::game::custom::water::Palette::Atlantic,
+        ));
+        let custom_world = World::made(made);
+        let mut custom_ski = Vehicle::new(VehicleKind::JetSki, Vec2::ZERO, 0.0);
+        custom_ski.pos.y = lake_level;
+        let mut custom_min_y = f32::MAX;
+        let mut custom_max_y = f32::MIN;
+        for k in 0..90 {
+            custom_ski.sail(DT, Some(Controls { forward: 0.6, ..Default::default() }), &custom_world, k as f32 * DT);
+            custom_min_y = custom_min_y.min(custom_ski.pos.y);
+            custom_max_y = custom_max_y.max(custom_ski.pos.y);
+        }
+        assert!(custom_max_y - custom_min_y > 0.005, "Custom map watercraft must ride waves rather than staying flat: [{custom_min_y}, {custom_max_y}]");
     }
 }

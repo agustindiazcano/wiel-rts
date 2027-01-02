@@ -465,6 +465,75 @@ impl City {
         self.inside.site.map(|k| (k, made.clone().map(|f| f.pieces.len()).sum(), made.count()))
     }
 
+    /// Zero-allocation indoor room AABB and conservative exterior window/door portals for `eye`.
+    /// Emits portals for all non-blind exterior facade walls on the current storey plus the front
+    /// street doorway on floor 0, and fails open (`None`) if `out` cannot hold them.
+    #[cfg(feature = "local-water-optics")]
+    pub fn indoor_portals(&self, eye: Vec3, out: &mut [wiel_engine::RoomPortal]) -> Option<((Vec3, Vec3), usize)> {
+        let k = self.inside.site?;
+        let s = &self.sites[k];
+        if !s.contains(eye) {
+            return None;
+        }
+        let storey = s.storey(eye.y);
+        if storey >= s.shape.levels() {
+            return None;
+        }
+        let y0 = s.at.y + s.shape.level(storey);
+        let y1 = s.at.y + s.shape.level((storey + 1).min(s.shape.levels()));
+        let room_min = Vec3::new(s.lo.x - 0.5, y0 - 0.3, s.lo.y - 0.5);
+        let room_max = Vec3::new(s.hi.x + 0.5, y1 + 0.3, s.hi.y + 0.5);
+        let (olo, ohi) = s.shape.outer;
+        let mid_l = (olo + ohi) * 0.5;
+        let half_w = ((ohi.x - olo.x) * 0.5).max(0.5);
+        let half_d = ((ohi.y - olo.y) * 0.5).max(0.5);
+        let win_y = (y0 + y1) * 0.5;
+        let win_hh = ((y1 - y0) * 0.45).max(0.5);
+        let mut count = 0usize;
+        // 4 outer facade sides: 0 = +Z, 1 = +X, 2 = -Z, 3 = -X in local space.
+        let sides = [
+            (Vec2::new(mid_l.x, ohi.y), Vec2::X, half_w),
+            (Vec2::new(ohi.x, mid_l.y), Vec2::Y, half_d),
+            (Vec2::new(mid_l.x, olo.y), Vec2::X, half_w),
+            (Vec2::new(olo.x, mid_l.y), Vec2::Y, half_d),
+        ];
+        for (idx, &(local_mid, local_right, hw)) in sides.iter().enumerate() {
+            if s.shape.blind[idx] {
+                continue;
+            }
+            if count >= out.len() {
+                return None;
+            }
+            let world_xz = s.place(local_mid);
+            let r2 = s.turned(local_right);
+            out[count] = wiel_engine::RoomPortal {
+                center: Vec3::new(world_xz.x, win_y, world_xz.y),
+                right: Vec3::new(r2.x, 0.0, r2.y).normalize_or(Vec3::X),
+                up: Vec3::Y,
+                half_size: Vec2::new(hw, win_hh),
+                open: true,
+            };
+            count += 1;
+        }
+        // Front street doorway on ground floor if the front side was marked blind.
+        if storey == 0 && s.shape.has_street() && s.shape.blind[0] {
+            if count >= out.len() {
+                return None;
+            }
+            let r2 = s.turned(Vec2::X);
+            let front_open = self.inside.floors.iter().flat_map(|f| &f.doors).any(|d| d.front && d.open);
+            out[count] = wiel_engine::RoomPortal {
+                center: Vec3::new(s.door.x, y0 + 1.25, s.door.y),
+                right: Vec3::new(r2.x, 0.0, r2.y).normalize_or(Vec3::X),
+                up: Vec3::Y,
+                half_size: Vec2::new(DOOR.0 + 0.2, 1.35),
+                open: front_open,
+            };
+            count += 1;
+        }
+        Some(((room_min, room_max), count))
+    }
+
     pub fn place_of(&self, p: Vec3) -> Place {
         if self.inside.site.is_some_and(|k| self.sites[k].contains(p)) {
             return Place::Room;
@@ -1048,6 +1117,31 @@ impl City {
             let here = s.seen_from(eye.y);
             let open = s.shape.is_open();
             self.light_floors(renderer, eye, here, open);
+            if renderer.is_advanced() && renderer.quality().local_probes {
+                use crate::game::models::rooms::Usage;
+                use wiel_engine::gi::EnvProbe;
+                let usage = s.shape.style().usage;
+                if matches!(usage, Usage::Mall | Usage::Hospital | Usage::Police) {
+                    let y0 = s.at.y + s.shape.level(here);
+                    let y1 = s.at.y + s.shape.level((here + 1).min(s.shape.levels()));
+                    let center = Vec3::new((s.lo.x + s.hi.x) * 0.5, (y0 + y1) * 0.5, (s.lo.y + s.hi.y) * 0.5);
+                    let radius = ((s.hi.x - s.lo.x).max(s.hi.y - s.lo.y) * 0.65).max(16.0);
+                    let (sky_color, ground_color, accent_color, indoor) = match usage {
+                        Usage::Mall => ([0.42, 0.40, 0.36], [0.22, 0.20, 0.17], [1.0, 0.85, 0.58], if open { 0.62 } else { 0.78 }),
+                        Usage::Hospital => ([0.34, 0.42, 0.42], [0.16, 0.20, 0.20], [0.75, 0.94, 0.92], 0.90),
+                        _ => ([0.26, 0.30, 0.36], [0.12, 0.13, 0.15], [0.55, 0.72, 0.95], 0.88),
+                    };
+                    renderer.push_env_probe(EnvProbe {
+                        pos: center,
+                        radius,
+                        sky_color,
+                        ground_color,
+                        accent_color,
+                        accent_dir: Vec3::Y,
+                        indoor,
+                    });
+                }
+            }
             for f in self.inside.floors.iter().filter(|f| f.level != usize::MAX) {
                 if f.level == here || open {
                     for g in f.signs.iter().filter(|g| g.at.distance_squared(eye) < READ * READ && flat(eye - g.at).dot(g.out) > 0.0) {
