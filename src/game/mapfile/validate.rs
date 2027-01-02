@@ -4,7 +4,7 @@ use glam::Vec2;
 use serde_json::Value;
 
 use super::schema::{Entity, Op, Type};
-use crate::game::custom::{dials, kind_named, Gear, Ground, Kind, What, KINDS, SETTINGS};
+use crate::game::custom::{dials, kind_named, renamed_setting, Gear, Ground, Kind, What, KINDS, SETTINGS};
 use crate::game::editor::palette;
 use crate::game::models::custom::{DEEPEST, HIGHEST};
 use crate::game::weapons::WeaponKind;
@@ -238,6 +238,7 @@ pub fn setting(name: &str, value: &Value) -> Result<String, String> {
         let v = value.as_f64().map(|v| v as f32).filter(|v| (g.min..=g.max).contains(v));
         return v.map(|v| v.to_string()).ok_or(format!("'{name}' is a number from {} to {}", g.min, g.max));
     }
+    let name = renamed_setting(name);
     let Some(s) = SETTINGS.iter().find(|s| code(s.label) == name) else {
         let all: Vec<String> = SETTINGS.iter().map(|s| code(s.label)).chain(dials::GAUGES.iter().map(|g| g.name.into())).collect();
         return Err(unknown("setting", name, all.iter().map(|n| n.as_str())));
