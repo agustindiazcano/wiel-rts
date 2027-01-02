@@ -85,6 +85,12 @@ fn code(b: u8) -> u8 {
     if b == b' ' { b'_' } else { b.to_ascii_lowercase() }
 }
 
+/// Settings renamed after files were saved under their old names.
+/// `put_named` and the agent-layer validator both funnel through here.
+pub(crate) fn renamed_setting(name: &str) -> &str {
+    if find(&["NEW WATER COLOR"], name).is_some() { "water_color" } else { name }
+}
+
 /// A label as it is written in the files.
 struct Code(&'static str);
 
@@ -692,7 +698,8 @@ impl Plan {
             self.set_dial(d, v);
             return true;
         }
-        let Some(k) = SETTINGS.iter().position(|s| find(&[s.label], name).is_some()) else { return false };
+        let name = renamed_setting(name);
+    let Some(k) = SETTINGS.iter().position(|s| find(&[s.label], name).is_some()) else { return false };
         let Some(v) = find(SETTINGS[k].values, value) else { return false };
         self.values[k] = v as u8;
         true
@@ -1215,5 +1222,17 @@ mod tests {
                 (0..96).for_each(|q| sane(&plan, q as f32 * 0.25, s.values[v]));
             }
         }
+    }
+
+    #[test]
+    fn old_water_color_key_still_loads() {
+        // `NEW WATER COLOR` was shortened to `WATER COLOR` (12-char UI limit);
+        // files saved under the old key must keep their water color.
+        let mut plan = Plan::default();
+        assert!(plan.put_named("new_water_color", "glacial"));
+        assert_eq!(plan.get(Set::WaterColor), water::Palette::Glacial as usize);
+        assert!(plan.put_named("WATER COLOR", "turbid"));
+        assert_eq!(plan.get(Set::WaterColor), water::Palette::Turbid as usize);
+        assert!(!plan.put_named("water_colour", "tropical"));
     }
 }
