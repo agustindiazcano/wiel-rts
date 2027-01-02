@@ -1,0 +1,113 @@
+# Use an empty --maps directory. Two raised lakes and one dry depression.
+fixeddt 0.033333
+gfx high
+make new 1 small flat grass 4
+make set enemy_waves off
+make set global_water off
+make raise -16 0 21 1.6
+make lower -16 0 10 1.1
+make raise 15 0 18 1.35
+make lower 15 0 9 1.1
+make lower 0 22 8 0.5
+make set water_color glacial
+make water place -16 0 9 8
+make set water_color turbid
+make water place 15 0 6.5 7
+editor save
+map earth
+map made 1
+hud off
+cam pose -20 12.4 5.8 -16 9 0
+frames 8
+screenshot sandbox/out/water_contacts_dry_high.png
+make water impact -16 0 0.22
+make water impact 15 0 1.65
+make water impact 0 22 2.0
+frames 8
+screenshot sandbox/out/water_contacts_ring_high.png
+cam pose 19 10.4 5.1 15 6.5 0
+frames 4
+screenshot sandbox/out/water_contacts_impact_high.png
+editor on
+make set rain 0.85
+editor save
+map earth
+map made 1
+hud off
+cam pose -20 12.4 5.8 -16 9 0
+frames 12
+screenshot sandbox/out/water_contacts_rain_high.png
+gfx toaster
+make water impact -16 0 0.6
+frames 8
+screenshot sandbox/out/water_contacts_rain_toaster.png
+
+# Simulated falls use their normal ragdoll and vehicle updates.
+map earth
+map made 1
+gfx high
+hud off
+cam pose -20 12.4 5.8 -16 9 0
+waterprobe body -16 9.30 0
+frames 8
+waterprobe rings
+screenshot sandbox/out/water_contacts_body_lake.png
+frames 8
+waterprobe rings
+
+# A disabled aircraft hits open water, with no injected ripple.
+map carrier
+hud off
+cam pose 84 10 -141 71 0 -127
+waterprobe aircraft 70 2.9 -128
+waterprobe body 74 1.8 -128
+frames 12
+waterprobe rings
+screenshot sandbox/out/water_contacts_aircraft_sea.png
+frames 8
+waterprobe rings
+
+# The same falling actors over a dry depression must produce no rings.
+map made 1
+hud off
+cam pose 8 8 29 0 0 22
+waterprobe body 0 1 22
+waterprobe aircraft 4 3 22
+frames 16
+waterprobe rings
+screenshot sandbox/out/water_contacts_actors_dry.png
+
+# Keep the same camera across the rising level, retreat and drying.
+editor on
+make set rain 0
+hud off
+cam pose -20 12.4 5.8 -16 9 0
+frames 4
+screenshot sandbox/out/water_contacts_shore_before.png
+make water raise -16 0
+make water raise -16 0
+frames 4
+screenshot sandbox/out/water_contacts_shore_high_water.png
+make water lower -16 0
+make water lower -16 0
+frames 4
+screenshot sandbox/out/water_contacts_shore_retreat.png
+gfx toaster
+frames 2
+screenshot sandbox/out/water_contacts_shore_retreat_toaster.png
+gfx high
+fixeddt 0.05
+frames 52
+screenshot sandbox/out/water_contacts_shore_drying.png
+frames 71
+screenshot sandbox/out/water_contacts_shore_dried.png
+
+# The boat follows a normal helm order. Wake stamps retain its measured course.
+map carrier
+gfx high
+hud off
+cam pose 85 11 -140 70 0 -120
+waterprobe boat 70 -128 -60
+frames 30
+waterprobe rings
+screenshot sandbox/out/water_contacts_boat_wake.png

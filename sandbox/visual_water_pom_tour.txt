@@ -1,0 +1,85 @@
+# Run with an isolated empty --maps directory.
+# Verifies Phase 1 visual wins (AgX, post-tonemap CAS, 4-quadrant auto-exposure, 2x2 far PCF,
+# far shadow shafts, synced cloud shadows, advanced day ambient) + full-spectrum water presets/RGB
+# + POM terrains (Snow, Ice, Sand, Asphalt) in High and Toaster with matched cameras.
+fixeddt 0.033333
+hud off
+
+# 1. Advanced day ambient + AgX + far PCF + synced clouds on BIG CITY and EARTH OUTPOST
+map bigcity
+gfx high
+cam pose -42 18 54 0 4 0
+frames 12
+screenshot sandbox/out/compare_bigcity_after_high.png
+gfx toaster
+frames 8
+screenshot sandbox/out/compare_bigcity_after_toaster.png
+
+map earth
+gfx high
+cam pose 22 12 28 0 1 0
+frames 12
+screenshot sandbox/out/compare_earth_after_high.png
+gfx toaster
+frames 8
+screenshot sandbox/out/compare_earth_after_toaster.png
+
+# 2. Custom map: full-spectrum water presets (Amazon, LightClay, Abyssal), free RGB, and POM terrains
+gfx high
+make new 1 small hills sand 7
+make set enemy_waves off
+make set global_water on
+make sea 22 0
+make paint snow -12 -12 10
+make paint ice -12 4 8
+make paint asphalt 4 -12 8
+make raise -16 14 14 1.4
+make lower -16 14 8 1.0
+make water place -16 14 6 6
+
+# Global sea: Amazon preset
+make water global
+make water set color amazon
+make water set clarity 0.45
+cam pose 6 10 18 18 0 0
+frames 10
+screenshot sandbox/out/water_amazon_high.png
+
+# Global sea: Light Clay preset
+make water set color light_clay
+frames 10
+screenshot sandbox/out/water_light_clay_high.png
+
+# Global sea: Abyssal preset
+make water set color abyssal
+frames 10
+screenshot sandbox/out/water_abyssal_high.png
+
+# Global sea: Free RGB crimson-amber water
+make water set color clear
+make water set red 0.95
+make water set green 0.25
+make water set blue 0.15
+frames 10
+screenshot sandbox/out/water_rgb_crimson_high.png
+
+# Selected local lake: Dark River + free RGB emerald
+make water select -16 14
+make water set color dark_river
+cam pose -20 11.5 22 -16 6 14
+frames 10
+screenshot sandbox/out/water_lake_dark_river_high.png
+make water set red 0.10
+make water set green 0.95
+make water set blue 0.45
+frames 10
+screenshot sandbox/out/water_lake_rgb_emerald_high.png
+editor save
+
+# POM terrains close-up: Snow, Ice, Sand, Asphalt in High & Toaster
+cam pose -4 7.5 -22 -6 1.5 -4
+frames 10
+screenshot sandbox/out/pom_terrains_after_high.png
+gfx toaster
+frames 8
+screenshot sandbox/out/pom_terrains_after_toaster.png
