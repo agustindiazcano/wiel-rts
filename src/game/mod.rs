@@ -23,6 +23,7 @@ pub mod ballistics;
 pub mod blackstorm;
 pub mod build;
 pub mod cabin;
+pub mod catalog_search;
 pub mod cinematic;
 pub mod chimera;
 pub mod civilians;
@@ -3130,8 +3131,8 @@ impl Game {
         let lit = look.lighting.flashlight > 0.0;
         look.lighting.fog_start += push;
         look.lighting.fog_end += push;
-        if view == wiel_engine::lighting::View::Eye {
-            if let Some((water, depth)) = self.world.made.as_ref().and_then(|made| made.plan.submersion(eye)) {
+        if view == wiel_engine::lighting::View::Eye && self.world.map_id != MapId::Devonian && self.world.valley.is_none() {
+            if let Some((water, depth)) = self.world.submersion(eye) {
                 lighting::water_fog(&mut look.lighting, depth, water.palette.color(), water.palette.visibility());
             }
         }

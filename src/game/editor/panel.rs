@@ -189,7 +189,7 @@ impl Editor {
     fn lay_search(&self, s: &mut Sheet) -> bool {
         let typing = self.typing == Some(Field::Search);
         let text = if self.search.is_empty() && !typing { "SEARCH..." } else { &self.search };
-        s.row(Look::Field, Act::Search, text).on(typing).help("CLICK AND WRITE PART OF A NAME   ESC: ALL OF THEM AGAIN");
+        s.row(Look::Field, Act::Search, text).on(typing).help("CLICK AND SEARCH BY NAME OR KEYWORD   ESC: ALL OF THEM AGAIN");
         !self.search.is_empty()
     }
 
@@ -205,26 +205,29 @@ impl Editor {
         });
     }
 
-    /// Everything placeable whose name has what was written.
-    fn lay_found(&self, s: &mut Sheet, groups: &[(&str, &[&'static str])], kits: bool) {
-        let has = |label: &str| label.contains(self.search.as_str());
-        for (_, names) in groups {
-            let found: Vec<&'static str> = names.iter().copied().filter(|n| kind_named(n).is_some_and(|k| has(k.label))).collect();
-            self.lay_marks(s, &found);
+    /// Cross-tab semantic search across both objects and units using keywords, tags, groups, and labels.
+    fn lay_found(&self, s: &mut Sheet, allow_marks: bool) {
+        let hits: Vec<_> = crate::game::catalog_search::search(&self.search, None, 80)
+            .into_iter()
+            .filter(|e| allow_marks || e.kind != "unit")
+            .collect();
+        if hits.is_empty() {
+            s.row(Look::Caption, Act::None, "NOTHING MATCHES THAT SEARCH");
+            return;
         }
-        if kits {
-            self.lay_kits(s, palette::all().filter(|k| has(k.label)));
-        }
-        if s.rows() < 2.5 {
-            s.row(Look::Caption, Act::None, "NOTHING WITH THAT NAME");
-        }
+        s.grid(2, hits.into_iter(), |s, k, entry| {
+            let act = if entry.kind == "unit" { Act::Mark(entry.id) } else { Act::Kit(entry.id) };
+            s.cell(k, 2, Look::Button, act, entry.label)
+                .on(self.brush.as_ref().is_some_and(|b| b.name() == entry.id))
+                .help("CLICK, THEN CLICK ON THE MAP   RIGHT CLICK ON THE MAP: DROP IT");
+        });
     }
 
     fn lay_objects(&self, s: &mut Sheet, made: bool) {
         s.row(Look::Check, Act::Snap, "SNAP TO HALF A METER").on(self.snap).help("KEEPS WHAT YOU PLACE AND DRAG IN LINE   G");
         let groups = if made { &THINGS[..] } else { &[] };
         if self.lay_search(s) {
-            return self.lay_found(s, groups, true);
+            return self.lay_found(s, made);
         }
         for (k, (name, names)) in groups.iter().enumerate() {
             if self.group(s, PAGE_COUNT + k, name) {
@@ -248,7 +251,7 @@ impl Editor {
 
     fn lay_units(&self, s: &mut Sheet) {
         if self.lay_search(s) {
-            return self.lay_found(s, &UNITS, false);
+            return self.lay_found(s, true);
         }
         for (k, (name, names)) in UNITS.iter().enumerate() {
             if self.group(s, PAGE_COUNT + 5 + k, name) {

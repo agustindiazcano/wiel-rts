@@ -183,7 +183,7 @@ commands (one per line, '#' comments):
   make new N SIZE TERRAIN GROUND [SEED]      creates it and opens the editor (small|medium|large|huge)
   make raise|lower|smooth|level|rough|lake|river|dry X Z [RADIUS SECONDS X2 Z2]   |  make sea X Z  |  make water up|down
   make water info|at X Y Z|place X Z Y RADIUS|raise X Z|lower X Z|color X Z|remove X Z
-  agent apply|check FILE|undo|map|assets|selection|allow on|off|link   layer of the agent on the map that is edited
+  agent apply|check FILE|undo|map|assets|search QUERY|selection|allow on|off|link   layer of the agent on the map that is edited
   make paint GROUND [X Z ...]  |  make set NAME VALUE  |  make unit NAME X Z [YAW]  |  make info
   make player default|player|enemy   assigns the selected human units
   editor add NAME X Z [TURN] [SCALE]   place a model of the palette and select it
@@ -1781,6 +1781,24 @@ fn agent_command(parts: &[&str], game: &mut Game) {
         "link" => return println!("[console] link={:?}", game.link.open(&crate::game::agent_link::folder())),
         "allow" => return game.editor.allow_agent(&mut game.world, word(1) != "off"),
         "map" | "assets" | "selection" | "undo" => game.obey(word(0), serde_json::Value::Null),
+        "search" => {
+            let query = parts.get(1..).unwrap_or_default().join(" ");
+            let hits = crate::game::catalog_search::search(&query, None, 15);
+            if hits.is_empty() {
+                println!("[console] search '{}' -> 0 matches", query);
+            } else {
+                println!("[console] search '{}' -> {} matches:", query, hits.len());
+                for e in &hits {
+                    println!("[console] search  {} [{} / {}] {} ({})", e.id, e.kind, e.tab, e.label, e.group);
+                }
+            }
+            return;
+        }
+        "catalog" => {
+            let all = crate::game::catalog_search::build_catalog();
+            println!("[console] catalog {} entries", all.len());
+            return;
+        }
         "follow" => return game.editor.presence.follow = word(1) != "off",
         "show" => {
             let at = |i: usize| word(i).parse::<f32>().unwrap_or(0.0);
@@ -1799,7 +1817,7 @@ fn agent_command(parts: &[&str], game: &mut Game) {
             Ok(with) => game.obey(word(0), with),
             Err(e) => Err(vec![e]),
         },
-        _ => return println!("[console] usage: agent apply|check FILE|model FILE.glb NAME [X Y Z]|undo|map|assets|selection|allow on|off|show X Z ACROSS TEXT|follow on|off|link"),
+        _ => return println!("[console] usage: agent apply|check FILE|model FILE.glb NAME [X Y Z]|undo|map|assets|search QUERY|selection|allow on|off|show X Z ACROSS TEXT|follow on|off|link"),
     };
     match answer {
         Ok(v) => println!("[console] agent {v}"),
