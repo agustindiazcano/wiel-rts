@@ -13,7 +13,7 @@ license-file = "LICENSE"
 publish = false
 
 [features]
-default = ["cpu-assist", "c-kernels", "authored-raptor"]
+default = ["cpu-assist", "c-kernels", "authored-raptor", "local-water-optics"]
 # Include the menu option. The runtime setting starts at OFF.
 cpu-assist = []
 # C17 kernels in `wiel_engine::physics`: the physics of the labs starts on them.
@@ -25,12 +25,12 @@ alloc-meter = []
 bench-seed = []
 # Original authored Raptor visual mesh; omit with --no-default-features for the old geometry.
 authored-raptor = []
-# Requires the local Wiel Engine patch until the water optics API is released.
+# Water optics, refraction, atmosphere, and extended POM materials (enabled by default with v0.1.34+).
 local-water-optics = []
 
 [dependencies]
 # The engine is another repository. To try local changes to it, see AGENTS.md.
-wiel_engine = { git = "https://github.com/agustindiazcano/wiel-engine", tag = "v0.1.33", features = ["physics"] }
+wiel_engine = { git = "https://github.com/agustindiazcano/wiel-engine", tag = "v0.1.34", features = ["physics"] }
 glam = "0.29"
 pollster = "0.4"
 rand = "0.8"

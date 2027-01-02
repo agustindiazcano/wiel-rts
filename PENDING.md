@@ -44,7 +44,8 @@ Proposed, not implemented. See [vehicles, equipment and controls](docs/GAMEPLAY_
 - [x] Implement the six per-body optical palettes and keep the default legacy ocean appearance.
 - [x] Add current-frame refraction with an opaque HDR snapshot, full-resolution depth guard and a single camera-path attenuation. High and Ultra enable it for opt-in palettes.
 - [x] Merge the renderer in Wiel Engine PR #82 after CI passed. Both local main branches were updated.
-- [ ] Update the published engine pin after the renderer API is released. The local preview uses the Cargo patch with the `local-water-optics` feature.
+- [x] Update the published engine pin after the renderer API is released: tagged `wiel-engine` `v0.1.34`, pinned `tag = "v0.1.34"` in `Cargo.toml`, and enabled `local-water-optics` in default features so editor water color/RGB/clarity/reflection/refraction/lake optics work out of the box.
+- [x] Fix frozen editor camera (WASD/drag/orbit/zoom) on entry from gameplay by advancing `self.camera.update(dt)` inside `update_editor` (`src/game/mod.rs`), with regression test `editor_camera_moves_with_wasd_after_gameplay`.
 - [ ] Measure the refraction cost on a fixed route and resolution. Extend underwater rendering with surface-exit integration and sky tint.
 - [ ] Promote the local wakes, splashes and wetness preview after gameplay and GPU cost are measured. See [the water rendering plan](docs/WATER_RENDERING.md).
 - [x] Water interaction first pass (P3/P5/P6, T1 shaders and T3 game integration) — add rain rings, waterline contacts for soldiers and boats, hard aircraft descent splashes, and depth-based refracted shoreline foam. The two-lake tour passed in High and Toaster and rejected a dry depression.

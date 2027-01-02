@@ -3,6 +3,10 @@
 > **Last updated**: 2027-01-02
 > **Archived history**: Full log through 2026-12-31 (1,223 lines) archived in [docs/LASTCONTEXT_2026-12-31.md](docs/LASTCONTEXT_2026-12-31.md).
 
+## Editor Water Optics Default (`v0.1.34`) & Editor Camera WASD Fix (2027-01-02)
+
+Tagged and pushed `wiel-engine` `v0.1.34` (`31603de`), pinned `tag = "v0.1.34"` in `Cargo.toml`, and enabled `local-water-optics` in default features so all live editor water controls (palette, RGB channels, clarity, reflection, refraction, and per-lake waves) work in standard builds without a local engine patch. Fixed the frozen editor camera on entry from gameplay by calling `self.camera.update(dt)` in `Game::update_editor` (`src/game/mod.rs`) so `TacticalCamera`'s mode-switch transition (`blend_from`/`blend_t`) completes instead of freezing `eye_position()`, verified with regression test `editor_camera_moves_with_wasd_after_gameplay`. Built both `target/iter/wiel_rts.exe` and `target/iter/wiel_studio.exe`.
+
 ## Devonian Reef Overhaul & Classic Post-FX Plan (2027-01-02)
 
 Remodeled and retextured `DEVONIAN REEF` (`feat/devonian-overhaul`) with custom 512×512 procedural PBR maps (`src/game/models/devonian_pbr.rs`) for the articulated *Dunkleosteus terrelli* (replacing `MAT_CHITIN` noise with osteoderm armor plates, fine sutures, wet countershaded marine skin, ivory shearing fang-blades, recessed amber eyes, pelvic fins, and heterocercal tail), grounded all reef rocks on slopes, enriched coral/sponge/wildlife palettes, sculpted above-water Devonian coastal islets, and enabled above-water camera visibility, dual water surfaces (`DevonianSurface` + `WaterLabSea`), smooth underwater/air lighting transitions, and `Shift + Space` breaching. Also added [docs/CLASSIC_POSTFX_PLAN.md](docs/CLASSIC_POSTFX_PLAN.md) specifying the phased rollout and `Esc -> SETTINGS -> GRAPHICS -> POST-FX` configuration for DOF/Bokeh, Lens Flare & Dirt, Chromatic Aberration, Lens Droplets, Heat/Underwater Haze, Radial/Shockwave Blur, Visor Distortion, Anti-Banding Dithering, and FFT Convolution Bloom.
