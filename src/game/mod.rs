@@ -52,6 +52,7 @@ pub mod flak;
 pub mod front;
 pub mod gadgets;
 pub mod gait;
+mod creature_gait;
 pub mod garrison;
 pub mod beach;
 pub mod gear;

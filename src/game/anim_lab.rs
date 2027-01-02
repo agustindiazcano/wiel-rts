@@ -25,6 +25,7 @@ use crate::game::content::CreatureId;
 use crate::game::ids::MeshId;
 use crate::game::clip::{self, Motion};
 use crate::game::gait;
+use crate::game::creature_gait::{CreatureGait, GaitKind};
 use crate::game::soldier::{submit_living, submit_on, Hauling, Offhand, Outfit, SoldierPose};
 use crate::game::ui;
 use crate::game::vanguard::{VanguardActor, VanguardAnim};
@@ -99,6 +100,26 @@ const WEAPONS: [Option<WeaponKind>; 9] = [
     None,
 ];
 
+// East-side A/B lanes: identical models and translation, old formula at x-1.15,
+// new gait at x+1.15. A slow start/stop and reverse make foot sliding obvious.
+const CONTACT_LANES: [(CreatureId, f32, GaitKind); 4] = [
+    (CreatureId::Rex, 1.0, GaitKind::Rex),
+    (CreatureId::Raptor, 1.0, GaitKind::Raptor),
+    (CreatureId::Xenomorph, 1.05, GaitKind::Alien),
+    (CreatureId::Xenomorph, -0.95, GaitKind::Runner),
+];
+
+fn creature_lane_position(time: f32, lane: usize) -> (f32, f32) {
+    let runner = lane == 3;
+    let (half, travel, start, length) = if runner { (6.0, 4.5, 4.0, 24.0) } else { (8.0, 6.0, 8.0, 16.0) };
+    let t = time.rem_euclid(half * 2.0);
+    let reverse = t >= half;
+    let local = t.rem_euclid(half);
+    let u = ((local - 1.0) / travel).clamp(0.0, 1.0);
+    let ease = u * u * (3.0 - 2.0 * u);
+    (start + length * if reverse { 1.0 - ease } else { ease }, if reverse { std::f32::consts::PI } else { 0.0 })
+}
+
 const CREATURE_SHOWCASE: [(CreatureId, f32, [u8; 4]); 12] = [
     (CreatureId::Xenomorph, 1.05, [30, 36, 44, 0]),
     (CreatureId::Xenomorph, -0.95, [42, 34, 30, 0]), // Quadruped Runner
@@ -137,6 +158,9 @@ pub struct AnimLab {
     outfit_rigs: Vec<SecondaryRig>,
     /// The clip of the south lane.
     pair: Option<Motion>,
+    creature_lanes: [CreatureGait; 4],
+    legacy_lane_phase: [f32; 4],
+    contact_focus: Option<(usize, u8)>,
 }
 
 /// Middle of the south lane, how far they walk and how far apart they are.
@@ -165,6 +189,9 @@ impl Default for AnimLab {
             hero_rig: SecondaryRig::new(),
             outfit_rigs: (0..Outfit::ALL.len()).map(|_| SecondaryRig::new()).collect(),
             pair: Some(Motion::SwatWalk),
+            legacy_lane_phase: [0.0; 4],
+            contact_focus: None,
+            creature_lanes: std::array::from_fn(|k| CreatureGait::new(glam::Vec2::new(25.0 + k as f32 * 5.0, creature_lane_position(0.0, k).0), 0.0)),
         }
     }
 }
@@ -175,6 +202,9 @@ impl AnimLab {
         self.time = 0.0;
         self.pending_dt = 0.0;
         self.hero_yaw = 0.0;
+        self.legacy_lane_phase = [0.0; 4];
+        self.contact_focus = None;
+        self.creature_lanes = std::array::from_fn(|k| CreatureGait::new(glam::Vec2::new(25.0 + k as f32 * 5.0, creature_lane_position(0.0, k).0), 0.0));
         self.hero_vanguard.reset();
         for v in &mut self.runway_vanguards {
             v.reset();
@@ -248,7 +278,15 @@ impl AnimLab {
         }
 
         let sim_dt = dt * self.time_scale();
+        let old_time = self.time;
         self.time += sim_dt;
+        for (k, &(_, scale, kind)) in CONTACT_LANES.iter().enumerate() {
+            let (old_z, _) = creature_lane_position(old_time, k);
+            let (z, _) = creature_lane_position(self.time, k);
+            self.creature_lanes[k].advance(glam::Vec2::new(25.0 + k as f32 * 5.0, z), scale, sim_dt, kind, true);
+            let speed = (z - old_z).abs() / sim_dt.max(0.0001);
+            self.legacy_lane_phase[k] += sim_dt * speed.max(0.5) * [1.1, 2.6, 2.05, 2.55][k];
+        }
         self.pending_dt = (self.pending_dt + sim_dt).min(0.05);
         if self.auto_spin {
             self.hero_yaw = (self.hero_yaw + sim_dt * 0.85) % std::f32::consts::TAU;
@@ -372,12 +410,38 @@ impl AnimLab {
         p
     }
 
+    /// Focus on one comparison track. A single take uses its center so matched
+    /// camera poses produce an unoccluded, pixel-aligned side-by-side recording.
+    pub(super) fn focus_contact(&mut self, lane: Option<usize>, mode: u8) {
+        self.contact_focus = lane.filter(|&k| k < CONTACT_LANES.len()).map(|k| (k, mode.min(2)));
+    }
+
+    fn render_contact_lanes(&self, renderer: &mut Renderer) {
+        for (k, &(id, scale, _)) in CONTACT_LANES.iter().enumerate() {
+            if self.contact_focus.is_some_and(|(lane, _)| lane != k) { continue; }
+            let (z, yaw) = creature_lane_position(self.time, k);
+            let center = 25.0 + k as f32 * 5.0;
+            let mode = self.contact_focus.map_or(0, |(_, m)| m);
+            for (take, offset, phase) in [(1, -1.15, self.legacy_lane_phase[k]),
+                (2, 1.15, self.creature_lanes[k].packed())] {
+                if mode != 0 && mode != take { continue; }
+                let x = center + if mode == 0 { offset } else { 0.0 };
+                let ground = Vec3::new(x, 0.0, z);
+                let inst = CreatureInstance { pos_scale: [ground.x, ground.y, ground.z, scale],
+                    anim_params: [yaw, phase, 0.0], color: [210, 180, 155, 0] };
+                renderer.submit_creature(id, inst, ground + Vec3::Y, 3.2 * scale.abs());
+            }
+        }
+    }
+
     /// Steps spring-physics cloth & renders VANGUARD + all showcase performers.
     pub fn render(&mut self, renderer: &mut Renderer, camera_eye: Vec3) {
         if !self.active {
             return;
         }
         let sim_dt = std::mem::take(&mut self.pending_dt);
+        self.render_contact_lanes(renderer);
+        if self.contact_focus.is_some() { return; }
         let wind = self.wind_vec();
 
         // 1. Center Hero Turntable: brand-new sculpted VANGUARD (or toggleable classic outfit via M)
@@ -474,6 +538,7 @@ impl AnimLab {
             };
             renderer.submit_creature(creature, inst, ground + Vec3::Y * 1.1, 2.6 * scale.abs());
         }
+
     }
 
     pub fn render_hud(&self, renderer: &mut Renderer) {

@@ -41,12 +41,79 @@ fn struck_head(q: Posed, neck: vec3<f32>, b: Blow) -> Posed {
     return turn(q, neck, nod[b.mark] * b.far);
 }
 
+// Original asymmetric Runner gallop. Only the paw is corrected where the
+// legacy FK would intersect the floor. The spine, stride silhouette, aerial
+// motion and close left/right lead timing are retained instead of a diagonal trot.
+fn runner_fore_fk(q: Posed, side: f32, arm: f32, lean: f32, yaw: vec2<f32>, dy: f32, blow: Blow) -> Posed {
+    let hip = vec3<f32>(0.0, 0.76, 0.0);
+    let sh = vec3<f32>(side * 0.30, 1.32, 0.04);
+    var p = turn(q, sh, -lean + arm);
+    p = Posed(hip + rot_y(p.p - hip, yaw), rot_y(p.n, yaw));
+    p = struck(turn(p, hip, lean), hip, blow);
+    p.p.y += dy;
+    return p;
+}
+
+fn runner_fore_contact(q: Posed, part: i32, phase: f32, strength: f32, lean: f32, yaw: vec2<f32>, dy: f32, blow: Blow) -> Posed {
+    let side = select(-1.0, 1.0, part == 3);
+    let arm = sin(phase + 0.55 + select(0.0, 0.20, part == 3)) * 1.05 * strength;
+    let posed = runner_fore_fk(q, side, arm, lean, yaw, dy, blow);
+    // Four extremal claw points of the existing near mesh (alien.glb).
+    // The lower-detail mesh lies above this envelope in the sampled poses.
+    let n = vec3<f32>(0.0, 1.0, 0.0);
+    let p0 = runner_fore_fk(Posed(vec3<f32>(side * 0.318, 0.452, 0.147), n), side, arm, lean, yaw, dy, blow).p.y;
+    let p1 = runner_fore_fk(Posed(vec3<f32>(side * 0.318, 0.443, 0.106), n), side, arm, lean, yaw, dy, blow).p.y;
+    let p2 = runner_fore_fk(Posed(vec3<f32>(side * 0.318, 0.479, 0.064), n), side, arm, lean, yaw, dy, blow).p.y;
+    let p3 = runner_fore_fk(Posed(vec3<f32>(side * 0.318, 0.488, 0.189), n), side, arm, lean, yaw, dy, blow).p.y;
+    let lift = creature_floor_lift(min(min(p0, p1), min(p2, p3)));
+    if (lift <= 0.0) { return posed; }
+    let h = runner_fore_fk(Posed(vec3<f32>(side * 0.300, 1.33, 0.04), n), side, arm, lean, yaw, dy, blow).p;
+    let k = runner_fore_fk(Posed(vec3<f32>(side * 0.365, 1.01, -0.03), n), side, arm, lean, yaw, dy, blow).p;
+    let a = runner_fore_fk(Posed(vec3<f32>(side * 0.340, 0.70, 0.05), n), side, arm, lean, yaw, dy, blow).p;
+    return creature_correct_landing(posed, q.p.y, h, k, a, lift, 1.01, 0.70, -1.0);
+}
+
+fn runner_hind_fk(q: Posed, side: f32, tuck: f32, hip_pitch: f32, dy: f32) -> Posed {
+    let hp = vec3<f32>(side * 0.16, 0.76, -0.02);
+    let kn = vec3<f32>(side * 0.184, 0.48, 0.12);
+    var p = q;
+    p.p.y = hp.y + (p.p.y - hp.y) * 0.72;
+    p = turn(p, kn, tuck * smoothstep(0.54, 0.36, q.p.y));
+    p = turn(p, hp, hip_pitch);
+    p.p.y += dy;
+    return p;
+}
+
+fn runner_hind_contact(q: Posed, part: i32, phase: f32, strength: f32, dy: f32) -> Posed {
+    let side = select(-1.0, 1.0, part == 5);
+    let ph = phase + select(0.0, 0.22, part == 5);
+    let tuck = max(0.0, cos(ph)) * 0.55 * strength;
+    let hip_pitch = 0.46 - sin(ph) * 1.15 * strength;
+    let posed = runner_hind_fk(q, side, tuck, hip_pitch, dy);
+    let n = vec3<f32>(0.0, 1.0, 0.0);
+    let p0 = runner_hind_fk(Posed(vec3<f32>(side * 0.121, 0.004, 0.21), n), side, tuck, hip_pitch, dy).p.y;
+    let p1 = runner_hind_fk(Posed(vec3<f32>(side * 0.196, 0.014, 0.051), n), side, tuck, hip_pitch, dy).p.y;
+    let p2 = runner_hind_fk(Posed(vec3<f32>(side * 0.195, 0.044, -0.002), n), side, tuck, hip_pitch, dy).p.y;
+    let p3 = runner_hind_fk(Posed(vec3<f32>(side * 0.204, 0.148, -0.145), n), side, tuck, hip_pitch, dy).p.y;
+    let p4 = runner_hind_fk(Posed(vec3<f32>(side * 0.194, 0.004, 0.23), n), side, tuck, hip_pitch, dy).p.y;
+    let lift = creature_floor_lift(min(min(p0, p1), min(min(p2, p3), p4)));
+    if (lift <= 0.0) { return posed; }
+    let h = runner_hind_fk(Posed(vec3<f32>(side * 0.16, 0.76, -0.02), n), side, tuck, hip_pitch, dy).p;
+    let k = runner_hind_fk(Posed(vec3<f32>(side * 0.205, 0.455, 0.175), n), side, tuck, hip_pitch, dy).p;
+    let a = runner_hind_fk(Posed(vec3<f32>(side * 0.20, 0.175, -0.125), n), side, tuck, hip_pitch, dy).p;
+    return creature_correct_landing(posed, q.p.y, h, k, a, lift, 0.455, 0.175, 1.0);
+}
+
 fn animate(vert: VertexInput, inst: CreatureInstance) -> Posed {
     let baked = i32(round(vert.normal.w * 127.0));
     // The mandibles go with the head, and the small arms with the torso.
     let part = select(select(baked, 0, baked >= 10), 1, baked == 8 || baked == 9);
     let is_quad = inst.pos_scale.w < 0.0;
-    let walk_phase = inst.anim_params.y;
+    let packed_phase = inst.anim_params.y;
+    let grounded = packed_phase <= -1.0 && inst.anim_params.z == 0.0;
+    let motion = decode_creature_gait(packed_phase);
+    let walk_phase = select(packed_phase, motion.x * 2.0 * PI, grounded);
+    let strength = select(1.0, motion.y, grounded);
     let packed = inst.anim_params.z;
     // Under zero, a pose of combat of somebody alive in 0..-4, and over it, by eights, the same state.
     let posed = packed < 0.0;
@@ -58,11 +125,19 @@ fn animate(vert: VertexInput, inst: CreatureInstance) -> Posed {
 
     let is_dying = death_t > 0.001;
     let alive_mult = select(1.0, 0.0, is_dying);
-    let gait = sin(walk_phase);
-    let gait_c = cos(walk_phase);
+    let gait = sin(walk_phase) * strength;
+    let gait_c = cos(walk_phase) * strength;
     let swing = gait * alive_mult;
     // Cheetah-like vertical bound for quadruped Runners; springy feline stride for bipeds.
-    let bob = select(abs(gait) * 0.075, max(0.0, -gait_c) * 0.13 + abs(gait) * 0.04, is_quad) * alive_mult;
+    let legacy_bob = select(abs(gait) * 0.075, max(0.0, -gait_c) * 0.13 + abs(gait) * 0.04, is_quad) * alive_mult;
+    // Biped support alternates near phase 0 and pi. Keep the original paw
+    // trajectory, absorbing the vertical difference above the ankle.
+    let pulse = cos(2.0 * walk_phase - 0.42);
+    let spring = (0.025 - 0.068 * pulse - 0.009 * pulse * pulse) * strength;
+    // Short compression at fore and hind landing, preserving the original bound.
+    let landing = max(0.0, cos(2.0 * walk_phase + 0.52));
+    let recoil = -0.042 * strength * landing * landing;
+    let bob = select(legacy_bob, select(spring, legacy_bob + recoil, is_quad), grounded);
 
     let hip_pivot = vec3<f32>(0.0, 0.76, 0.0);
     let neck_pivot = vec3<f32>(0.0, 1.44, 0.02);
@@ -73,8 +148,8 @@ fn animate(vert: VertexInput, inst: CreatureInstance) -> Posed {
     let spine_flex = select(gait_c * 0.07, gait_c * 0.24, is_quad) * alive_mult * (1.0 - crawl);
     let torso_yaw = select(swing * 0.17, swing * 0.09, is_quad) * (1.0 - crawl);
     let torso_sc = sin_cos(torso_yaw);
-    let lean = mix(select(0.50, 1.16, is_quad) + spine_flex, 1.38, crawl);
-    let body_drop = mix(select(0.08, 0.30, is_quad), 0.50, crawl);
+    let lean = mix(select(select(0.50, 0.34, grounded), 1.16, is_quad) + spine_flex, 1.38, crawl);
+    let body_drop = mix(select(select(0.08, 0.08 * strength, grounded), select(0.30, 0.18 + 0.12 * strength, grounded), is_quad), 0.50, crawl);
 
     var q = Posed(vert.pos, vert.normal.xyz);
     var blow = blow_of(inst.inst_color.a);
@@ -115,7 +190,11 @@ fn animate(vert: VertexInput, inst: CreatureInstance) -> Posed {
         q.p = vec3<f32>(clamp(q.p.x, -0.05, 0.05), min(q.p.y, 1.46), min(q.p.z, 0.10));
     }
 
-    if (part == 4 || part == 5) {
+    if (grounded && is_quad && (part == 4 || part == 5)) {
+        return runner_hind_contact(q, part, walk_phase, strength, -body_drop + bob * 0.55);
+    } else if (grounded && is_quad && (part == 2 || part == 3)) {
+        return runner_fore_contact(q, part, walk_phase, strength, lean, torso_sc, -body_drop + bob, blow);
+    } else if (part == 4 || part == 5) {
         let side = select(-0.16, 0.16, part == 5);
         let sign_s = select(1.0, -1.0, part == 5);
         let pivot = vec3<f32>(side, 0.76, -0.02);
@@ -128,10 +207,12 @@ fn animate(vert: VertexInput, inst: CreatureInstance) -> Posed {
             q.p.y = q.p.y - body_drop + bob * 0.55;
         } else {
             // High feline knee lift + long sprint stride
-            let lift = max(0.0, cos(walk_phase + select(PI, 0.0, part == 5))) * alive_mult * (1.0 - crawl);
+            let lift = max(0.0, cos(walk_phase + select(PI, 0.0, part == 5))) * strength * alive_mult * (1.0 - crawl);
             q = turn(q, vec3<f32>(side * 1.28, 0.455, 0.175), lift * 0.82 * smoothstep(0.54, 0.38, vert.pos.y));
             q = turn(q, pivot, mix(sign_s * swing * 0.84, 1.40 + sign_s * swing * 0.10, crawl));
-            q.p.y = q.p.y - body_drop + bob * 0.35;
+            let hip_weight = smoothstep(0.18, 0.76, vert.pos.y);
+            q.p.y = q.p.y - body_drop + legacy_bob * 0.35
+                + select(0.0, (bob - legacy_bob * 0.35) * hip_weight, grounded);
         }
     } else if (part == 2 || part == 3) {
         let side = select(-0.30, 0.30, part == 3);
@@ -140,6 +221,13 @@ fn animate(vert: VertexInput, inst: CreatureInstance) -> Posed {
         if (is_quad) {
             let gallop_arm = sin(walk_phase + 0.55 + select(0.0, 0.20, part == 3)) * 1.05 * alive_mult;
             q = turn(q, pivot, -lean + gallop_arm);
+        } else if (grounded) {
+            // Opposite the same-side leg's forward reach, with a flexed elbow:
+            // the claws stay in a predatory guard instead of swinging as sticks.
+            let counter = sign_s * swing;
+            let sh = vec3<f32>(side, 1.33, 0.04);
+            let el = vec3<f32>(sign(side) * 0.365, 1.01, -0.03);
+            q = creature_arm(q, sh, el, -0.72 + counter * 0.30, -0.52 + counter * 0.18, 0.055);
         } else {
             // Predatory reaching claws with aggressive alternating slash-pump
             let slash = select(sign_s * swing * 0.62, sin(beat * 16.0 + sign_s * 1.6) * 0.85, fights);
@@ -151,13 +239,13 @@ fn animate(vert: VertexInput, inst: CreatureInstance) -> Posed {
     } else if (part == 6 || part == 7) {
         // Scorpion counter-balancing whip tail: arches up menacingly during combat poses!
         let tail_arch = select(0.0, 0.55, !is_dying && death_t < -0.01);
-        let yaw1 = sin_cos(sin(walk_phase * 1.45) * 0.58 * alive_mult);
+        let yaw1 = sin_cos(sin(walk_phase * select(1.45, 1.0, grounded)) * 0.58 * alive_mult * strength);
         // Dying: cancel the body fall so the tail drops flat behind the corpse.
-        let pitch1 = sin_cos((cos(walk_phase * 1.45) * 0.28 + tail_arch) * alive_mult - max(death_t, 0.0) * 1.42);
+        let pitch1 = sin_cos((cos(walk_phase * select(1.45, 1.0, grounded)) * 0.28 * strength + tail_arch) * alive_mult - max(death_t, 0.0) * 1.42);
 
         if (part == 7) {
-            let yaw2 = sin_cos(sin(walk_phase * 1.45 - 1.25) * 0.88 * alive_mult);
-            let pitch2 = sin_cos((cos(walk_phase * 1.45 - 0.9) * 0.42 + tail_arch * 0.7) * alive_mult);
+            let yaw2 = sin_cos(sin(walk_phase * select(1.45, 1.0, grounded) - 1.25) * 0.88 * alive_mult * strength);
+            let pitch2 = sin_cos((cos(walk_phase * select(1.45, 1.0, grounded) - 0.9) * 0.42 * strength + tail_arch * 0.7) * alive_mult);
             q.p = tail_mid + rot_y(rot_x(q.p - tail_mid, pitch2), yaw2);
             q.n = rot_y(rot_x(q.n, pitch2), yaw2);
         }
@@ -167,13 +255,14 @@ fn animate(vert: VertexInput, inst: CreatureInstance) -> Posed {
 
         let attached_root = hip_pivot + rot_x(tail_root - hip_pivot, sin_cos(lean));
         q.p = q.p + (attached_root - tail_root);
-        q.p.y = q.p.y - body_drop + bob * 0.85;
+        q.p.y = q.p.y - body_drop + bob * select(0.85, 1.0, grounded);
     } else {
         if (part == 1) {
             q = struck_head(q, neck_pivot, blow);
             // Stabilize predator head against torso lean & twist so eyes stay locked onto prey!
             let head_pitch = mix(select(-0.36 - spine_flex * 0.7, -0.92 - spine_flex * 0.85, is_quad), -0.95, crawl);
-            q = turn(q, neck_pivot, head_pitch);
+            let nod = select(0.0, 0.045 * sin(2.0 * walk_phase - 0.6) * strength, grounded);
+            q = turn(q, neck_pivot, head_pitch + nod);
             let head_counter = sin_cos(-torso_yaw * 0.75);
             q = Posed(neck_pivot + rot_y(q.p - neck_pivot, head_counter), rot_y(q.n, head_counter));
         }

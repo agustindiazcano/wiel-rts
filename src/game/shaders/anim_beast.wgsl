@@ -25,7 +25,7 @@ fn side_of(right: bool) -> f32 {
 }
 
 // Theropods (raptor, rex): parts 0..=15
-fn animate_theropod(part: i32, ps_in: Posed, phase: f32, d: f32, alive: f32) -> Posed {
+fn animate_theropod(part: i32, ps_in: Posed, phase: f32, d: f32, alive: f32, grounded: bool) -> Posed {
     var ps = ps_in;
     if (part == 2 || part == 3) {
         let s = side_of(part == 3);
@@ -44,10 +44,18 @@ fn animate_theropod(part: i32, ps_in: Posed, phase: f32, d: f32, alive: f32) -> 
         }
         if (part == 1) {
             ps = turn(ps, vec3<f32>(0.0, 1.30, 0.80), sin(phase * 2.0) * 0.07 * alive);
-            ps = about_y(ps, vec3<f32>(0.0, 1.30, 0.80), sin(phase * 0.37) * 0.18 * alive);
+            ps = about_y(ps, vec3<f32>(0.0, 1.30, 0.80), select(sin(phase * 0.37) * 0.18, sin(phase) * 0.12, grounded) * alive);
         }
         if (part == 6) {
-            ps = turn(ps, vec3<f32>(0.0, 1.05, 0.55), sin(phase * 2.0 + 0.5) * 0.25 * alive);
+            if (grounded) {
+                let side = sign(ps_in.p.x);
+                let ph = phase + select(0.0, PI, side > 0.0);
+                ps = creature_arm(ps, vec3<f32>(side * 0.1612, 1.04, 0.5168),
+                    vec3<f32>(side * 0.2112, 0.84, 0.6168),
+                    cos(ph) * 0.08 * alive, -0.05 + sin(ph) * 0.07 * alive, 0.035);
+            } else {
+                ps = turn(ps, vec3<f32>(0.0, 1.05, 0.55), sin(phase * 2.0 + 0.5) * 0.25 * alive);
+            }
         }
         ps = turn(ps, vec3<f32>(0.0, 0.98, 0.0), sin(phase * 2.0) * 0.035 * alive);
     }
@@ -61,7 +69,7 @@ fn animate_theropod(part: i32, ps_in: Posed, phase: f32, d: f32, alive: f32) -> 
 
 // Tyrannosaurus: 116 body, 117 skull, 118 jaw, 119/120 legs, 121 arms. The body is one mesh: how much each
 // point follows a joint depends on its place, so it bends without cuts. Joints of tools/blender-lab/creatures.py.
-fn animate_rex(part: i32, ps_in: Posed, phase: f32, d: f32, alive: f32, time: f32, fight: f32, lost: i32, crawl: f32) -> Posed {
+fn animate_rex(part: i32, ps_in: Posed, phase: f32, d: f32, alive: f32, time: f32, fight: f32, lost: i32, crawl: f32, gait_strength: f32, grounded: bool) -> Posed {
     var ps = ps_in;
     let p0 = ps_in.p;
     if (part == 119 || part == 120) {
@@ -82,7 +90,7 @@ fn animate_rex(part: i32, ps_in: Posed, phase: f32, d: f32, alive: f32, time: f3
     } else {
         // It breathes, roars now and then, and bites when it fights
         let calm = 0.05 + 0.035 * sin(time * 1.5);
-        let cycle = fract(time * 0.085 + phase * 0.013);
+        let cycle = fract(time * 0.085 + select(phase * 0.013, 0.0, grounded));
         let roar = smoothstep(0.0, 0.05, cycle) * smoothstep(0.24, 0.17, cycle) * (1.0 - fight) * alive;
         let snap = pow(abs(sin(time * 5.5)), 0.6) * fight;
         if (part == 118) {
@@ -92,23 +100,35 @@ fn animate_rex(part: i32, ps_in: Posed, phase: f32, d: f32, alive: f32, time: f3
         let head = select(smoothstep(0.86, 1.04, p0.z), 1.0, part == 117 || part == 118);
         let neck = smoothstep(0.50, 0.95, p0.z);
         if (part != 121) {
-            ps = turn(ps, vec3<f32>(0.0, 1.36, 0.98), (sin(phase * 2.0 + 0.6) * 0.06 * alive - roar * 0.30 - snap * 0.10) * head);
-            ps = about_y(ps, vec3<f32>(0.0, 1.36, 0.98), (sin(time * 0.43 + phase * 0.05) * 0.24 * (1.0 - fight) + sin(time * 5.5) * 0.12 * fight) * head * alive);
-            ps = turn(ps, vec3<f32>(0.0, 1.10, 0.62), (sin(phase * 2.0) * 0.05 * alive + roar * 0.16 + fight * 0.24 + d * 0.25) * neck);
-            ps = about_y(ps, vec3<f32>(0.0, 1.10, 0.62), sin(time * 0.43 + phase * 0.05 - 0.4) * 0.16 * neck * alive);
+            ps = turn(ps, vec3<f32>(0.0, 1.36, 0.98), (sin(phase * 2.0 + 0.6) * 0.06 * alive * gait_strength - roar * 0.30 - snap * 0.10) * head);
+            ps = about_y(ps, vec3<f32>(0.0, 1.36, 0.98), (sin(time * 0.43 + select(phase * 0.05, 0.0, grounded)) * 0.24 * (1.0 - fight) + sin(time * 5.5) * 0.12 * fight) * head * alive);
+            ps = turn(ps, vec3<f32>(0.0, 1.10, 0.62), (sin(phase * 2.0) * 0.05 * alive * gait_strength + roar * 0.16 + fight * 0.24 + d * 0.25) * neck);
+            ps = about_y(ps, vec3<f32>(0.0, 1.10, 0.62), sin(time * 0.43 + select(phase * 0.05, 0.0, grounded) - 0.4) * 0.16 * neck * alive);
             let t = clamp((-0.28 - p0.z) / 2.05, 0.0, 1.0);
-            ps.p.x = ps.p.x + (sin(phase - t * 2.4) * 0.30 + sin(time * 0.9 - t * 1.8) * 0.12) * t * sqrt(t) * alive;
-            ps.p.y = ps.p.y + (cos(phase * 2.0 - t * 2.0) * 0.06 + 0.05 * roar) * t * alive - d * 0.10 * t;
-            let breath = 0.018 * sin(time * 1.5) * alive * exp(-pow((p0.z - 0.30) * 3.2, 2.0));
+            ps.p.x = ps.p.x + (sin(phase - t * 2.4) * 0.30 * gait_strength + sin(time * 0.9 - t * 1.8) * 0.12) * t * sqrt(t) * alive;
+            ps.p.y = ps.p.y + (cos(phase * 2.0 - t * 2.0) * 0.06 * gait_strength + 0.05 * roar) * t * alive - d * 0.10 * t;
+            // WGSL pow is undefined on negative bases, including the entire tail.
+            let chest = (p0.z - 0.30) * 3.2;
+            let breath = 0.018 * sin(time * 1.5) * alive * exp(-chest * chest);
             ps.p.x = ps.p.x * (1.0 + breath);
         } else {
-            ps = turn(ps, vec3<f32>(sign(p0.x) * 0.12, 0.985, 0.665), (sin(phase * 2.0 + p0.x * 9.0) * 0.16 + sin(time * 1.1 + p0.x * 14.0) * 0.12) * alive);
+            if (grounded) {
+                let side = sign(p0.x);
+                let ph = phase + select(0.0, PI, side > 0.0);
+                let breath_arm = sin(time * 1.1 + side * 0.35) * 0.025;
+                ps = creature_arm(ps, vec3<f32>(side * 0.125, 0.985, 0.665),
+                    vec3<f32>(side * 0.158, 0.88, 0.64),
+                    (cos(ph) * 0.055 * gait_strength + breath_arm) * alive,
+                    (-0.025 + sin(ph) * 0.045 * gait_strength) * alive, 0.022);
+            } else {
+                ps = turn(ps, vec3<f32>(sign(p0.x) * 0.12, 0.985, 0.665), (sin(phase * 2.0 + p0.x * 9.0) * 0.16 * gait_strength + sin(time * 1.1 + p0.x * 14.0) * 0.12) * alive);
+            }
         }
-        ps = turn(ps, vec3<f32>(0.0, 0.98, 0.0), sin(phase * 2.0) * 0.025 * alive);
-        ps = about_z(ps, vec3<f32>(0.0, 0.98, 0.0), -sin(phase) * 0.045 * alive);
+        ps = turn(ps, vec3<f32>(0.0, 0.98, 0.0), sin(phase * 2.0) * 0.025 * alive * gait_strength);
+        ps = about_z(ps, vec3<f32>(0.0, 0.98, 0.0), -sin(phase) * 0.045 * alive * gait_strength);
         ps.p.y = ps.p.y - 0.60 * crawl;
     }
-    ps.p.y = ps.p.y + abs(sin(phase)) * 0.045 * alive;
+    ps.p.y = ps.p.y + select(abs(sin(phase)) * 0.045 * alive, 0.0, grounded);
     if (d > 0.001) {
         ps = about_z(ps, vec3<f32>(0.0, 0.0, 0.0), d * 1.42 * (1.0 - 0.5 * crawl));
         ps.p.y = ps.p.y + d * 0.18;
@@ -389,7 +409,7 @@ fn crawl_beast(part: i32, ps_in: Posed, phase: f32, d: f32, alive: f32, time: f3
             ps = turn(ps, vec3<f32>(s * 0.20, 0.98, 0.0), 1.30 * crawl);
             ps.p.y = ps.p.y - 0.62 * crawl;
         } else {
-            ps = animate_theropod(part, ps, phase, 0.0, alive);
+            ps = animate_theropod(part, ps, phase, 0.0, alive, false);
             ps.p.y = ps.p.y - 0.62 * crawl;
         }
         if (d > 0.001) {
@@ -433,12 +453,45 @@ fn animate_beast(part: i32, pos: vec3<f32>, nrm: vec3<f32>, anim: vec3<f32>, tim
     let alive = select(1.0, 0.0, raw_d > 0.001);
     let ps = maim(part, Posed(pos, nrm), state >> 3u);
     var out: Posed;
+    if (phase <= -1.0 && state == 0 && abs(raw_d) < 0.001 && (part < 16 || part >= 116)) {
+        let motion = decode_creature_gait(phase);
+        let radians = motion.x * 2.0 * PI;
+        let rex = part >= 116;
+        let pelvis_offset = creature_pelvis(motion.x, motion.y, select(0.135, 0.105, rex));
+        let leg = select(part == 2 || part == 3, part == 119 || part == 120, rex);
+        if (leg) {
+            let left = part == 3 || part == 120;
+            let u = fract(motion.x + select(0.0, 0.5, left));
+            let duty = select(0.58, 0.62, rex);
+            let step = creature_step(u, motion.y, select(1.42, 1.36, rex), duty, select(0.22, 0.15, rex));
+            // Fold the toes on recovery, then extend before landing. Ease both
+            // angular velocity and lift to zero at the support boundaries.
+            let t = clamp((u - duty) / (1.0 - duty), 0.0, 1.0);
+            let arc = sin(PI * t);
+            let pitch = arc * arc * motion.y * (select(0.42, 0.29, rex) - 0.50 * t);
+            let hip = vec2<f32>(0.98, 0.0);
+            let knee = select(vec2<f32>(0.58, 0.22), vec2<f32>(0.62, 0.20), rex);
+            let ankle = select(vec2<f32>(0.20, -0.14), vec2<f32>(0.30, -0.075), rex);
+            return creature_leg(ps, hip, knee, ankle, ankle + step, vec2<f32>(pelvis_offset, 0.0), 1.0, pitch);
+        }
+        if (rex) {
+            out = animate_rex(part, ps, radians, 0.0, 1.0, time, 0.0, 0, 0.0, motion.y, true);
+        } else {
+            out = animate_theropod(part, ps, radians, 0.0, motion.y, true);
+            out.p.y = out.p.y - abs(sin(radians)) * 0.06 * motion.y;
+        }
+        // Chest and tail follow the load with a small delay around the hips.
+        let lag = creature_pelvis(motion.x - 0.042, motion.y, 0.10) - creature_pelvis(motion.x, motion.y, 0.10);
+        out = turn(out, vec3<f32>(0.0, 0.98, 0.0), lag * 0.64);
+        out.p.y = out.p.y + pelvis_offset;
+        return out;
+    }
     if (part >= 116) {
-        out = animate_rex(part, ps, phase, d, alive, time, smoothstep(-1.02, -1.10, raw_d) * smoothstep(-2.1, -2.02, raw_d), state >> 3u, crawl);
+        out = animate_rex(part, ps, phase, d, alive, time, smoothstep(-1.02, -1.10, raw_d) * smoothstep(-2.1, -2.02, raw_d), state >> 3u, crawl, 1.0, false);
     } else if (crawl > 0.0 && part < 96) {
         out = crawl_beast(part, ps, phase, d, alive, time, crawl);
     } else if (part < 16) {
-        out = animate_theropod(part, ps, phase, d, alive);
+        out = animate_theropod(part, ps, phase, d, alive, false);
     } else if (part < 32) {
         out = animate_squid(part, ps, phase, d, alive, time);
     } else if (part < 48) {

@@ -1,0 +1,21 @@
+# East-side Animation Lab A/B. Old formula is red lane; contact IK is green lane.
+# Run with --headless --maps EMPTY_FOLDER --script this file --exit-after-script.
+map animlab
+gfx photoreal
+tod day
+hud off
+fixeddt 0.1
+cam lens 45 0.06
+cam pose 21 4.0 14 26 1.1 9.2
+frames 5
+screenshot sandbox/out/gait_rex_idle.png
+frames 30
+cam pose 21 4.0 19 26 1.1 15
+screenshot sandbox/out/gait_rex_motion.png
+cam pose 33 5.0 22 36 1.0 16
+screenshot sandbox/out/gait_aliens_motion.png
+frames 43
+cam pose 28 6.0 33 33 1.0 24
+screenshot sandbox/out/gait_settled.png
+stats
+quit

@@ -3,6 +3,22 @@
 > **Rule**: Read this file at the start of each session and update it when completing or adding tasks. Engine matters go in the `PENDING.md` of `wiel-engine`.
 > **Master Execution Plan**: See [docs/EXECUTION_PLAN.md](docs/EXECUTION_PLAN.md) for the sequenced multi-sprint roadmap covering every priority below.
 
+## Revision 4 — stance compression and recoil
+The grounded Rex and Raptor lower the pelvis twice per stride with 0.105 and 0.135 m full-strength local travel, respectively. The chest follows with a short pitch delay around the hip. The upright hive alien absorbs the vertical delta above the ankle while preserving its previous foot path. The Runner adds up to 0.042 m of compression near the two landing phases before its existing paw correction. These are authored phase curves informed by the spring-mass model (https://pmc.ncbi.nlm.nih.gov/articles/PMC5046951/). Amplitudes are visual tuning parameters. Real forces, terrain reactions, collision bounds and AI are unchanged. Review turns, variant meshes and real-GPU frame times separately.
+
+## Revision 3 — 2027-01-02
+Rex tail rendering restored by replacing undefined negative-base WGSL pow with a square. Rex and Raptor use an earlier lift peak and smooth toe pitch during recovery. Upright aliens return to original hip and knee motion with the articulated arms, a distance-driven 2.05 rad/m cycle and blended stops. The Runner remains on revision 2. The dinosaur reference checks 44,044 poses including a conservative toe clearance bound. Horizontal sliding and clipping are possible with the restored alien gait. Earlier sections below describe previous revisions.
+
+## Creature contact locomotion (2027-01-02)
+
+- [x] Separate grounded visual gait from the legacy AI phase; advance by resolved distance, blend to rest, preserve packed instance ABI.
+- [x] Add sagittal two-bone IK and stance/swing targets for Rex, Raptor and upright hive aliens; add numeric reference and A/B lab lanes.
+- [x] Restore the original Runner gallop instead of diagonal support; retain original airborne FK and correct the distal floor contact only. Validate original near/far mesh vertices.
+- [x] Add separate, conservative shoulder/elbow motion and matched isolated comparison takes.
+- [x] All-targets check, focused tests, numerical reference and native software-Vulkan Animation Lab smoke run.
+- [ ] Review/tune gameplay footage on integrated/dedicated GPUs; benchmark 10/100/500 creatures and run full CI.
+- [ ] Add persistent 3D world-space foot anchors for turns/terrain, weighted skeletal assets, clips and smooth action transitions. See [CREATURE_CONTACT_LOCOMOTION.md](docs/CREATURE_CONTACT_LOCOMOTION.md).
+
 ## Gameplay expansion candidates (2027-01-01)
 
 Proposed, not implemented. See [vehicles, equipment and controls](docs/GAMEPLAY_COMBAT_BACKLOG.md) and [functional buildings, locations and interactions](docs/GAMEPLAY_STRUCTURES_BACKLOG.md) for stable IDs, priorities, dependencies and acceptance criteria.

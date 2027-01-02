@@ -513,6 +513,7 @@ pub struct ZombieManager {
     scale: Vec<f32>,
     tint_var: Vec<f32>,
     walk_phase: Vec<f32>,
+    creature_gait: Vec<super::creature_gait::CreatureGait>,
     hit_flash: Vec<f32>,
     attack_cooldown: Vec<f32>,
     /// Seconds a soldier keeps its position to shoot.
@@ -751,6 +752,7 @@ impl ZombieManager {
             scale: Vec::with_capacity(cap),
             tint_var: Vec::with_capacity(cap),
             walk_phase: Vec::with_capacity(cap),
+            creature_gait: Vec::with_capacity(cap),
             hit_flash: Vec::with_capacity(cap),
             attack_cooldown: Vec::with_capacity(cap),
             hold_fire: Vec::with_capacity(cap),
@@ -883,6 +885,7 @@ impl ZombieManager {
         self.scale.clear();
         self.tint_var.clear();
         self.walk_phase.clear();
+        self.creature_gait.clear();
         self.previous_creature.clear();
         self.rifle_moves.clear();
         self.hit_flash.clear();
@@ -1139,6 +1142,7 @@ impl ZombieManager {
         self.scale.swap_remove(idx);
         self.tint_var.swap_remove(idx);
         self.walk_phase.swap_remove(idx);
+        self.creature_gait.swap_remove(idx);
         self.previous_creature.swap_remove(idx);
         self.rifle_moves.swap_remove(idx);
         self.hit_flash.swap_remove(idx);
@@ -1702,7 +1706,9 @@ impl ZombieManager {
         self.damage.push(damage);
         self.scale.push(scale);
         self.tint_var.push(rng.gen_range(0.86..1.14));
-        self.walk_phase.push(rng.gen_range(0.0..std::f32::consts::TAU));
+        let initial_phase = rng.gen_range(0.0..std::f32::consts::TAU);
+        self.walk_phase.push(initial_phase);
+        self.creature_gait.push(super::creature_gait::CreatureGait::new(pos, initial_phase));
         self.previous_creature.push(Cell::new(None));
         self.rifle_moves.push((kind == ZombieKind::Soldier).then(|| Box::new(Moves::default())));
         self.hit_flash.push(0.0);
@@ -3159,6 +3165,25 @@ impl ZombieManager {
         }
 
         self.fly_body(dt, world);
+        // Sample resolved positions, not the velocity requested before navigation/collision.
+        // This is deliberately after the early-continue-heavy enemy update loop.
+        for i in 0..self.kind.len() {
+            use super::creature_gait::GaitKind;
+            let kind = self.kind[i];
+            let gait = match kind {
+                ZombieKind::Rex => GaitKind::Rex,
+                ZombieKind::Raptor => GaitKind::Raptor,
+                ZombieKind::Runner if kind.is_xeno(self.kin(i)) => GaitKind::Runner,
+                _ if kind.is_xeno(self.kin(i)) => GaitKind::Alien,
+                _ => continue,
+            };
+            let pos = self.position(i);
+            let grounded = self.death_timer[i] < 0.0 && !self.off_ground(i)
+                && self.cling(i) == 0 && !self.flesh[i].tumble.active()
+                && self.flesh[i].crawl < 0.05 && self.flesh[i].lost == 0
+                && matches!(self.mind[i].pounce.stage, PounceStage::Ready);
+            self.creature_gait[i].advance(pos, self.scale[i], dt, gait, grounded);
+        }
         // O(1) each, via swap_remove
         self.clear_bodies();
 
@@ -4730,7 +4755,9 @@ impl ZombieManager {
                 };
                 let inst = CreatureInstance {
                     pos_scale: [px, base_y, pz, scale],
-                    anim_params: [self.yaw[i], self.walk_phase[i], state],
+                    anim_params: [self.yaw[i], if state == 0.0 && matches!(beast, CreatureId::Rex | CreatureId::Raptor) {
+                        self.creature_gait[i].packed()
+                    } else { self.walk_phase[i] }, state],
                     color: [r, g, b, flash],
                 };
                 let prev_inst = creature_previous(&self.previous_creature[i], clip::now(), inst);
@@ -4752,7 +4779,9 @@ impl ZombieManager {
                 };
                 let inst = CreatureInstance {
                     pos_scale: [px, base_y, pz, packed_scale],
-                    anim_params: [self.yaw[i], self.walk_phase[i], state],
+                    anim_params: [self.yaw[i], if state == 0.0 {
+                        self.creature_gait[i].packed()
+                    } else { self.walk_phase[i] }, state],
                     color: [r, g, b, flash],
                 };
                 let prev_inst = creature_previous(&self.previous_creature[i], clip::now(), inst);
@@ -4851,7 +4880,7 @@ mod tests {
         assert_eq!(z.kind[0], ZombieKind::Soldier);
         assert!(z.rifle_moves[0].is_some() && z.previous_creature[0].get().is_none());
         z.reset();
-        assert!(z.rifle_moves.is_empty() && z.previous_creature.is_empty());
+        assert!(z.rifle_moves.is_empty() && z.previous_creature.is_empty() && z.creature_gait.is_empty());
     }
 
     /// Every alive zombie is found once at its position, and no index is out of range.
