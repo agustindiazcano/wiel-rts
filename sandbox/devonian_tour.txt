@@ -1,4 +1,4 @@
-# DEVONIAN REEF: verify swim input, survey progress, rendering and map transitions.
+# DEVONIAN REEF: verify swim input, surfacing, survey progress, rendering and map transitions.
 map devonian
 gfx high
 fixeddt 0.033333
@@ -12,7 +12,7 @@ key w off
 key shift off
 devonian info
 key space on
-frames 35
+frames 45
 key space off
 devonian info
 key ctrl on
@@ -40,6 +40,10 @@ devonian site 0
 cam pose -17.5 -1.6 2.7 -13.8 -2.5 -1.4
 frames 4
 screenshot sandbox/out/devonian_dunkleosteus.png
+devonian surface
+cam pose -19.5 3.6 -8.0 -12.0 -0.8 4.0
+frames 4
+screenshot sandbox/out/devonian_surface.png
 map earth
 frames 3
 stats

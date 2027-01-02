@@ -1,4 +1,4 @@
-//! Free swimming, reef wildlife and exploration in DEVONIAN REEF.
+//! Free swimming, surfacing/breaching, reef wildlife and exploration in DEVONIAN REEF.
 
 use std::f32::consts::{PI, TAU};
 
@@ -11,12 +11,18 @@ use winit::keyboard::KeyCode;
 
 use super::{
     ids::MeshId,
-    models::devonian::height,
+    models::{devonian::height, devonian_pbr},
     ui,
     world::devonian::{ARENA, SITES, START},
 };
 
-const CEILING: f32 = -1.28;
+/// Dedicated `Renderer` PBR asset slots for the 5 articulated Dunkleosteus parts.
+/// Slots 0..48 belong to studio/texture gallery and 48..50 to animated civilians.
+const FIRST_DUNK_SLOT: usize = 52;
+const DUNK_PARTS: usize = 5;
+
+const SURFACE_CEILING: f32 = -0.26;
+const BREACH_CEILING: f32 = 3.2;
 const VISIT_RADIUS: f32 = 7.5;
 const SCHOOL_CENTERS: [Vec2; 6] = [
     Vec2::new(-8.0, -6.0),
@@ -42,6 +48,7 @@ pub struct Reef {
     snap: f32,
     visited: u8,
     follow_pose: Option<Pose>,
+    pbr_loaded: bool,
     crinoids: [(Vec3, f32, f32); 112],
 }
 
@@ -60,6 +67,7 @@ impl Reef {
             snap: 0.0,
             visited: 0,
             follow_pose: None,
+            pbr_loaded: false,
             crinoids: std::array::from_fn(|i| {
                 let site = [SITES[0].0, SITES[1].0, SITES[2].0 + Vec2::new(10.0, -5.0)][if i < 30 {
                     0
@@ -74,10 +82,29 @@ impl Reef {
                 (
                     Vec3::new(p.x, height(p.x, p.y) - 0.035, p.y),
                     a,
-                    0.32 + hash2(i as i32, 9) * 0.95,
+                    0.35 + hash2(i as i32, 9) * 1.02,
                 )
             }),
         }
+    }
+
+    /// Lazily uploads the 5 custom PBR Dunkleosteus parts when entering Devonian Reef
+    /// and releases them when leaving the map.
+    pub fn sync_pbr(&mut self, renderer: &mut Renderer, active: bool) {
+        if active == self.pbr_loaded {
+            return;
+        }
+        if active {
+            let parts = devonian_pbr::build_dunkleosteus_parts();
+            for (i, part) in parts.iter().enumerate() {
+                renderer.set_pbr_asset(FIRST_DUNK_SLOT + i, Some(part));
+            }
+        } else {
+            for i in 0..DUNK_PARTS {
+                renderer.set_pbr_asset(FIRST_DUNK_SLOT + i, None);
+            }
+        }
+        self.pbr_loaded = active;
     }
 
     pub fn update(&mut self, dt: f32, input: &InputState, camera: &mut TacticalCamera) {
@@ -88,23 +115,34 @@ impl Reef {
             input.mouse_delta
         };
         self.yaw = (self.yaw - mouse.x * 0.0032).rem_euclid(TAU);
-        self.pitch = (self.pitch + mouse.y * 0.0027).clamp(-0.79, 0.69);
+        self.pitch = (self.pitch + mouse.y * 0.0027).clamp(-0.79, 0.88);
         let axis =
             |plus, minus| (input.is_key_down(plus) as i8 - input.is_key_down(minus) as i8) as f32;
         let forward = Vec3::new(self.yaw.sin(), 0.0, self.yaw.cos());
         let right = forward.cross(Vec3::Y);
+        let rise_input = axis(KeyCode::Space, KeyCode::ControlLeft);
+        let burst = input.is_key_down(KeyCode::ShiftLeft);
         let direction = (forward * axis(KeyCode::KeyW, KeyCode::KeyS)
             + right * axis(KeyCode::KeyD, KeyCode::KeyA)
-            + Vec3::Y * axis(KeyCode::Space, KeyCode::ControlLeft))
+            + Vec3::Y * rise_input)
         .normalize_or_zero();
-        let speed = if input.is_key_down(KeyCode::ShiftLeft) {
-            9.2
+        let speed = if burst { 9.8 } else { 5.4 };
+
+        if self.position.y > 0.02 {
+            // Airborne arc after breaching above the waves: gravity pulls Dunkleosteus cleanly back in.
+            self.velocity.y -= 13.5 * dt;
+            self.velocity.x *= 1.0 - (0.35 * dt).min(0.2);
+            self.velocity.z *= 1.0 - (0.35 * dt).min(0.2);
         } else {
-            5.1
-        };
-        self.velocity = self
-            .velocity
-            .lerp(direction * speed, 1.0 - (-dt * 3.4).exp());
+            self.velocity = self
+                .velocity
+                .lerp(direction * speed, 1.0 - (-dt * 3.6).exp());
+            // Rising with Shift burst near the surface launches a dramatic breach into open air.
+            if burst && rise_input > 0.5 && self.position.y > -1.35 && self.velocity.y > 2.5 {
+                self.velocity.y = self.velocity.y.max(6.8);
+            }
+        }
+
         self.position += self.velocity * dt;
         self.position.x = self.position.x.clamp(-ARENA, ARENA);
         self.position.z = self.position.z.clamp(-ARENA, ARENA);
@@ -126,18 +164,28 @@ impl Reef {
             })
             .fold(f32::NEG_INFINITY, f32::max)
             + 1.31;
-        if self.position.y < floor || self.position.y > CEILING {
-            self.position.y = self.position.y.clamp(floor, CEILING);
-            self.velocity.y = 0.0;
+
+        let max_y = if burst || self.position.y > 0.0 {
+            BREACH_CEILING
+        } else {
+            SURFACE_CEILING
+        };
+        if self.position.y < floor {
+            self.position.y = floor;
+            self.velocity.y = self.velocity.y.max(0.0);
+        } else if self.position.y > max_y {
+            self.position.y = max_y;
+            self.velocity.y = self.velocity.y.min(0.0);
         }
+
         let smoothing = 1.0 - (-dt * 5.0).exp();
         let tilt = -self
             .velocity
             .y
             .atan2(horizontal.length().max(2.7))
-            .clamp(-0.46, 0.46);
+            .clamp(-0.56, 0.56);
         self.tilt += (tilt - self.tilt) * smoothing;
-        self.bank += (turn.clamp(-0.34, 0.34) - self.bank) * smoothing;
+        self.bank += (turn.clamp(-0.36, 0.36) - self.bank) * smoothing;
         self.phase += (2.6 + self.velocity.length() * 0.87) * dt;
         self.snap = if input.left_just_pressed {
             0.37
@@ -161,10 +209,11 @@ impl Reef {
         let (sin, cos) = self.yaw.sin_cos();
         let forward = Vec3::new(sin, 0.0, cos);
         let aim = self.position + forward * 1.95;
-        let mut eye = self.position - forward * (6.6 * self.pitch.cos())
-            + Vec3::Y * (0.36 + 6.6 * self.pitch.sin());
-        eye.y = eye.y.clamp(height(eye.x, eye.z) + 1.0, -0.59);
-        // Shorten the camera arm when a ridge interrupts the view.
+        let mut eye = self.position - forward * (6.8 * self.pitch.cos())
+            + Vec3::Y * (0.42 + 6.8 * self.pitch.sin());
+        // Camera is free to rise above the water surface (y > 0) to view the Devonian sky and islands.
+        eye.y = eye.y.clamp(height(eye.x, eye.z) + 1.0, 14.0);
+        // Shorten the camera arm when a seabed ridge interrupts the view.
         for i in 1..12 {
             let t = i as f32 / 12.0;
             let p = self.position.lerp(eye, t);
@@ -182,52 +231,66 @@ impl Reef {
         let root = Quat::from_rotation_y(self.heading)
             * Quat::from_rotation_x(self.tilt)
             * Quat::from_rotation_z(self.bank);
-        let at = self.position + Vec3::Y * (self.phase * 0.51).sin() * 0.07;
-        let fish = |r: &mut Renderer, mesh, offset, rotation, radius| {
-            submit(
-                r,
-                mesh,
-                at + root * offset,
-                root * rotation,
-                1.0,
-                radius,
-                [1.0; 4],
-            );
+        let bob = if self.position.y > 0.0 {
+            0.0
+        } else {
+            (self.phase * 0.51).sin() * 0.06
         };
-        fish(
+        let at = self.position + Vec3::Y * bob;
+
+        // Soft underwater shadow cast onto the reef floor below Dunkleosteus.
+        renderer.push_capsule_shadow(at + root * Vec3::new(0.0, 0.0, 0.25), 1.15);
+        renderer.push_capsule_shadow(at + root * Vec3::new(0.0, 0.0, -1.25), 0.72);
+
+        let fish_part = |r: &mut Renderer, part_idx: usize, fallback: MeshId, offset, rotation, radius| {
+            let pos = at + root * offset;
+            let rot = root * rotation;
+            let model = Mat4::from_scale_rotation_translation(Vec3::ONE, rot, pos);
+            if self.pbr_loaded {
+                r.submit_pbr_asset(FIRST_DUNK_SLOT + part_idx, model, [1.0; 4], None, 0, pos, radius);
+            } else {
+                r.submit(fallback, InstanceRaw::new(model, [1.0; 4]), pos, radius);
+            }
+        };
+
+        fish_part(
             renderer,
+            0,
             MeshId::DevonianArmor,
             Vec3::ZERO,
             Quat::IDENTITY,
-            1.6,
+            1.7,
         );
-        let bite = (self.snap / 0.37 * PI).sin() * 0.51 + 0.07;
-        fish(
+        let bite = (self.snap / 0.37 * PI).sin() * 0.52 + 0.06;
+        fish_part(
             renderer,
+            1,
             MeshId::DevonianJaw,
-            Vec3::new(0.0, -0.24, 0.28),
+            Vec3::new(0.0, -0.22, 0.26),
             Quat::from_rotation_x(bite),
-            1.12,
+            1.2,
         );
-        let beat = 0.13 + self.velocity.length().min(9.0) * 0.017;
+        let beat = 0.13 + self.velocity.length().min(9.5) * 0.017;
         let spine = Quat::from_rotation_y(self.phase.sin() * beat);
-        let trunk = Vec3::new(0.0, -0.025, -0.73);
-        fish(renderer, MeshId::DevonianTrunk, trunk, spine, 1.74);
-        fish(
+        let trunk = Vec3::new(0.0, -0.02, -0.78);
+        fish_part(renderer, 2, MeshId::DevonianTrunk, trunk, spine, 1.85);
+        fish_part(
             renderer,
+            3,
             MeshId::DevonianTail,
-            trunk + spine * Vec3::new(0.0, 0.0, -1.49),
+            trunk + spine * Vec3::new(0.0, 0.0, -1.56),
             spine * Quat::from_rotation_y((self.phase - 0.93).sin() * beat * 1.9),
-            1.6,
+            1.75,
         );
         for side in [-1.0_f32, 1.0] {
-            let fin = Quat::from_rotation_z(side * (0.07 + (self.phase * 0.87).sin() * 0.18));
-            fish(
+            let fin = Quat::from_rotation_z(side * (0.06 + (self.phase * 0.87).sin() * 0.17));
+            fish_part(
                 renderer,
+                4,
                 MeshId::DevonianFin,
-                Vec3::new(side * 0.45, -0.24, -0.28),
+                Vec3::new(side * 0.46, -0.22, -0.32),
                 fin * Quat::from_rotation_z(if side < 0.0 { PI } else { 0.0 }),
-                1.45,
+                1.5,
             );
         }
         self.schools(renderer);
@@ -262,9 +325,9 @@ impl Reef {
                 let rotation = Quat::from_rotation_y(angle + wave.sin() * 0.11);
                 let size = 0.76 + hash2(i, n + 66) * 0.88;
                 let col = if school % 2 == 0 {
-                    [0.89, 1.06, 1.11, 1.0]
+                    [0.92, 1.08, 1.14, 1.0]
                 } else {
-                    [1.16, 0.94, 0.72, 1.0]
+                    [1.18, 0.96, 0.72, 1.0]
                 };
                 submit(renderer, MeshId::AmoebaFish, at, rotation, size, 0.55, col);
                 if at.distance_squared(eye) < 29.0_f32.powi(2) {
@@ -286,7 +349,7 @@ impl Reef {
     fn benthic_life(&self, renderer: &mut Renderer) {
         let eye = renderer.camera_pos();
         for (i, (at, a, scale)) in self.crinoids.into_iter().enumerate() {
-            if at.distance_squared(eye) < 48.0_f32.powi(2) {
+            if at.distance_squared(eye) < 52.0_f32.powi(2) {
                 let current = (self.time * 1.13 + 0.52 * i as f32).sin() * 0.095;
                 let q = Quat::from_rotation_z(current) * Quat::from_rotation_y(a);
                 submit(
@@ -316,7 +379,7 @@ impl Reef {
                 .normalize();
                 let rotation =
                     Quat::from_rotation_arc(Vec3::Y, gradient) * Quat::from_rotation_y(-tangent);
-                let scale = 0.34 + hash2(i, 52) * 0.33;
+                let scale = 0.36 + hash2(i, 52) * 0.35;
                 submit(
                     renderer,
                     MeshId::DevonianTrilobite,
@@ -339,7 +402,7 @@ impl Reef {
                     .min(-1.4),
                 p.y,
             );
-            if at.distance_squared(eye) < 53.0_f32.powi(2) {
+            if at.distance_squared(eye) < 55.0_f32.powi(2) {
                 // The shell follows the animal as it swims tentacles-first away from the wake.
                 let yaw = (7.5 * a.cos()).atan2(-4.8 * a.sin());
                 let q =
@@ -349,7 +412,7 @@ impl Reef {
                     MeshId::DevonianAmmonoid,
                     at,
                     q,
-                    0.55 + hash2(i, 24) * 0.43,
+                    0.58 + hash2(i, 24) * 0.44,
                     1.45,
                     [1.0; 4],
                 );
@@ -359,6 +422,9 @@ impl Reef {
 
     fn plankton(&self, renderer: &mut Renderer) {
         let eye = renderer.camera_pos();
+        if eye.y >= 0.0 {
+            return;
+        }
         let cell = (eye.xz() / 3.2).floor().as_ivec2();
         for z in cell.y - 4..=cell.y + 4 {
             for x in cell.x - 4..=cell.x + 4 {
@@ -381,7 +447,7 @@ impl Reef {
                         Quat::IDENTITY,
                         (0.025 + hash2(x, z + 65) * 0.035) * fade,
                         1.0,
-                        [0.31, 0.55, 0.51, 1.0],
+                        [0.36, 0.62, 0.58, 1.0],
                     );
                 }
             }
@@ -394,7 +460,13 @@ impl Reef {
         ui::panel(renderer, [0.021, 0.035, w, 0.133]);
         ui::text(renderer, "DEVONIAN REEF", 0.033, 0.049, 0.026, ui::INK);
         use std::fmt::Write;
-        let _ = write!(line, "DUNKLEOSTEUS / {:.1} M DEEP", -self.position.y);
+        if self.position.y > 0.1 {
+            let _ = write!(line, "DUNKLEOSTEUS / BREACH +{:.1} M", self.position.y);
+        } else if self.position.y >= -0.4 {
+            let _ = write!(line, "DUNKLEOSTEUS / AT SURFACE");
+        } else {
+            let _ = write!(line, "DUNKLEOSTEUS / {:.1} M DEEP", -self.position.y);
+        }
         ui::text_in(
             renderer,
             line.as_str(),
@@ -440,7 +512,7 @@ impl Reef {
         );
         ui::center(
             renderer,
-            "WASD SWIM   SPACE RISE   CTRL DIVE   SHIFT BURST   LMB SNAP",
+            "WASD SWIM   SPACE RISE/BREACH   CTRL DIVE   SHIFT BURST   LMB SNAP",
             0.5,
             0.943,
             0.018,
@@ -460,6 +532,13 @@ impl Reef {
                 SITES.len()
             ),
             Some("follow") => self.follow(camera),
+            Some("surface") => {
+                self.position.y = SURFACE_CEILING;
+                self.velocity = Vec3::ZERO;
+                self.pitch = 0.48;
+                self.follow(camera);
+                println!("[console] devonian surfaced at {:.2} {:.2} {:.2}", self.position.x, self.position.y, self.position.z);
+            }
             Some("site") => {
                 let Some((at, label)) = parts
                     .get(2)
@@ -469,12 +548,12 @@ impl Reef {
                     println!("[console] usage: devonian site 0-2");
                     return;
                 };
-                self.position = Vec3::new(at.x, (height(at.x, at.y) + 3.1).min(CEILING), at.y);
+                self.position = Vec3::new(at.x, (height(at.x, at.y) + 3.1).min(SURFACE_CEILING), at.y);
                 self.velocity = Vec3::ZERO;
                 self.follow(camera);
                 println!("[console] devonian survey site {label}");
             }
-            _ => println!("[console] usage: devonian info|follow|site 0-2"),
+            _ => println!("[console] usage: devonian info|follow|surface|site 0-2"),
         }
     }
 }
@@ -510,10 +589,14 @@ mod tests {
         assert!(game.devonian.position.z > START.z + 2.0);
         game.input.handle_key(KeyCode::KeyW, false);
         game.input.handle_key(KeyCode::Space, true);
-        for _ in 0..85 {
+        for _ in 0..100 {
             game.update(0.02, 1280.0, 720.0);
         }
-        assert_eq!(game.devonian.position.y, CEILING);
+        assert!((game.devonian.position.y - SURFACE_CEILING).abs() < 0.01);
+        // Camera can rise above the water surface when pitching down near the surface.
+        game.devonian.pitch = 0.55;
+        game.devonian.follow(&mut game.camera);
+        assert!(game.camera.cinematic.unwrap().0.y > 0.5);
         game.input.handle_key(KeyCode::Space, false);
         game.input.handle_key(KeyCode::ControlLeft, true);
         for _ in 0..150 {
@@ -539,7 +622,7 @@ mod tests {
         let mut camera = TacticalCamera::new(16.0 / 9.0);
         let input = InputState::new();
         let (channel, _) = SITES[2];
-        reef.position = Vec3::new(channel.x, CEILING, channel.y);
+        reef.position = Vec3::new(channel.x, SURFACE_CEILING, channel.y);
         reef.update(0.02, &input, &mut camera);
         assert_eq!(reef.visited, 0);
         for (p, _) in SITES {
