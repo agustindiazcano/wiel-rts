@@ -18,6 +18,25 @@ use crate::game::ui;
 use crate::game::weapons::WeaponKind;
 use crate::game::zombie::{ZombieKind, ZombieManager};
 
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum FootprintSurface {
+    Snow,
+    Sand,
+    Mud,
+}
+
+#[cfg(test)]
+fn is_footprint_decal(kind: DecalKind) -> bool {
+    #[cfg(feature = "local-water-optics")]
+    {
+        matches!(kind, DecalKind::Footprint | DecalKind::FootprintLeft | DecalKind::FootprintRight)
+    }
+    #[cfg(not(feature = "local-water-optics"))]
+    {
+        kind == DecalKind::Footprint
+    }
+}
+
 /// Distinct biological/mechanical fluid type for ballistic hits, arterial sprays, and explosions.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum BloodKind {
@@ -2200,21 +2219,36 @@ impl Effects {
 
     /// Stamps an alternating left/right boot impression decal onto soft natural ground or snow.
     pub fn spawn_footprint(&mut self, pos: Vec3, yaw: f32, right_foot: bool, snow: bool) {
-        let side = if right_foot { 0.11 } else { -0.11 };
+        let surface = if snow { FootprintSurface::Snow } else { FootprintSurface::Mud };
+        self.spawn_footprint_on(pos, yaw, right_foot, surface);
+    }
+
+    /// Stamps a surface-tinted alternating left/right boot impression decal (`±0.14 m` lateral offset)
+    /// fading cleanly over 45–90 seconds.
+    pub fn spawn_footprint_on(&mut self, pos: Vec3, yaw: f32, right_foot: bool, surface: FootprintSurface) {
+        let side = if right_foot { 0.14 } else { -0.14 };
         let right = Vec3::new(yaw.cos(), 0.0, -yaw.sin());
         let p = pos + right * side;
         let gy = terrain_height(p.x, p.z);
-        let color = if snow { [0.58, 0.66, 0.78, 0.52] } else { [0.22, 0.18, 0.13, 0.48] };
+        let (color, life) = match surface {
+            FootprintSurface::Snow => ([0.50, 0.62, 0.80, 0.58], 72.0),
+            FootprintSurface::Sand => ([0.54, 0.42, 0.24, 0.52], 52.0),
+            FootprintSurface::Mud => ([0.16, 0.12, 0.08, 0.62], 64.0),
+        };
+        #[cfg(feature = "local-water-optics")]
+        let kind = if right_foot { DecalKind::FootprintRight } else { DecalKind::FootprintLeft };
+        #[cfg(not(feature = "local-water-optics"))]
+        let kind = DecalKind::Footprint;
         self.push_decal(
             Decal {
                 pos: Vec3::new(p.x, gy + 0.02, p.z),
                 normal: Vec3::Y,
                 radius: 0.21,
                 rotation: yaw,
-                kind: DecalKind::Footprint,
+                kind,
                 color,
             },
-            26.0,
+            life,
         );
     }
 
@@ -3441,13 +3475,57 @@ mod tests {
         game.player.walk_phase = std::f32::consts::PI - 0.01;
         game.step(0.016, 960.0, 540.0);
         assert!(game.player.walk_phase > std::f32::consts::PI);
-        assert!(!game.effects.decals.iter().any(|d| d.decal.kind == DecalKind::Footprint));
+        assert!(!game.effects.decals.iter().any(|d| is_footprint_decal(d.decal.kind)));
 
         game.input.handle_key(KeyCode::KeyW, true);
         for _ in 0..80 {
             game.step(0.016, 960.0, 540.0);
         }
-        assert!(game.effects.decals.iter().any(|d| d.decal.kind == DecalKind::Footprint));
+        assert!(game.effects.decals.iter().any(|d| is_footprint_decal(d.decal.kind)));
+    }
+
+    #[test]
+    fn footprint_left_right_offset_and_surface_tinting() {
+        let mut fx = Effects::new();
+        let origin = Vec3::new(10.0, 0.0, 10.0);
+        fx.spawn_footprint_on(origin, 0.0, false, FootprintSurface::Snow);
+        fx.spawn_footprint_on(origin, 0.0, true, FootprintSurface::Sand);
+        fx.spawn_footprint_on(origin, 0.0, false, FootprintSurface::Mud);
+        assert_eq!(fx.decals.len(), 3);
+
+        let left_snow = &fx.decals[0];
+        let right_sand = &fx.decals[1];
+        let left_mud = &fx.decals[2];
+
+        // Lateral offset ±0.14 m along right vector (+X when yaw == 0).
+        assert!((left_snow.decal.pos.x - (origin.x - 0.14)).abs() < 1e-4);
+        assert!((right_sand.decal.pos.x - (origin.x + 0.14)).abs() < 1e-4);
+        assert!((left_snow.decal.rotation - 0.0).abs() < 1e-4);
+
+        #[cfg(feature = "local-water-optics")]
+        {
+            assert_eq!(left_snow.decal.kind, DecalKind::FootprintLeft);
+            assert_eq!(right_sand.decal.kind, DecalKind::FootprintRight);
+            assert_eq!(left_mud.decal.kind, DecalKind::FootprintLeft);
+        }
+        #[cfg(not(feature = "local-water-optics"))]
+        {
+            assert_eq!(left_snow.decal.kind, DecalKind::Footprint);
+            assert_eq!(right_sand.decal.kind, DecalKind::Footprint);
+            assert_eq!(left_mud.decal.kind, DecalKind::Footprint);
+        }
+
+        // Cool blue in snow, warm ochre in sand, dark wet mud.
+        assert!(left_snow.decal.color[2] > left_snow.decal.color[0]);
+        assert!(right_sand.decal.color[0] > right_sand.decal.color[2]);
+        let lum = |c: [f32; 4]| 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+        assert!(lum(left_mud.decal.color) < lum(right_sand.decal.color));
+        assert!(lum(left_mud.decal.color) < lum(left_snow.decal.color));
+
+        // Lifetimes fade cleanly over 45–90 s.
+        for d in &fx.decals {
+            assert!((45.0..=90.0).contains(&d.max_life), "life {} out of 45..=90 s", d.max_life);
+        }
     }
 
     #[test]
@@ -3456,7 +3534,7 @@ mod tests {
         fx.spawn_explosion(Vec3::new(4.0, 0.5, 4.0));
         assert!(fx.foliage_blasts.iter().any(|b| b.max_age > 0.0 && b.strength > 1.0));
         fx.spawn_footprint(Vec3::new(1.0, 0.0, 1.0), 0.4, true, false);
-        assert!(fx.decals.iter().any(|d| d.decal.kind == DecalKind::Footprint));
+        assert!(fx.decals.iter().any(|d| is_footprint_decal(d.decal.kind)));
         let mut first_vehicle_track = None;
         fx.spawn_tire_track(Vec3::new(2.0, 0.0, 2.0), 0.0, 0.8, true, &mut first_vehicle_track);
         let tire_count = fx.decals.iter().filter(|d| d.decal.kind == DecalKind::TireTrack).count();

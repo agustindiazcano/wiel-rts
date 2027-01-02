@@ -210,7 +210,11 @@ pub fn read(slot: usize, text: &str, heights: &[u8], paint: &[u8]) -> Result<Rea
             land = Land::new(recipe.size, recipe.shape, recipe.ground, recipe.seed);
         }
     }
-    Ok(Read { made: Made { slot, recipe, plan, land }, models, next_id: file.next_id, bad })
+    Ok(Read { made: Made {
+        slot, recipe, plan, land,
+        #[cfg(feature = "local-water-optics")]
+        shores: Default::default(),
+    }, models, next_id: file.next_id, bad })
 }
 
 fn mark_of(u: &Unit) -> Option<Mark> {
@@ -245,7 +249,7 @@ mod tests {
         made.plan.name = "COLD PASS".into();
         assert!(made.plan.put_named("weather", "snow"));
         assert!(made.plan.put_named("global_water", "off"));
-        made.plan.water.push(water::Body { center: [12.0, -7.0], radius: 8.0, level: 15.25, palette: water::Palette::Glacial });
+        made.plan.water.push(water::Body::new([12.0, -7.0], 8.0, 15.25, water::Palette::Glacial));
         for (k, name) in ["start", "gunner", "fire"].iter().enumerate() {
             let mut m = Mark::new(kind_named(name).unwrap(), Vec2::new(0.1 + k as f32, -7.3), 0.7);
             m.own = k as u32 + 1;

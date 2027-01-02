@@ -125,6 +125,9 @@ fn attend(mut stream: TcpStream, key: &str, game: &Sender<Request>) -> std::io::
     stream.set_write_timeout(Some(PATIENCE))?;
     let mut line = String::new();
     BufReader::new((&stream).take(MOST_BYTES)).read_line(&mut line)?;
+    if line.starts_with("GET ") {
+        return attend_http_get(&mut stream, &line, key, game);
+    }
     let asked: Value = serde_json::from_str(&line).unwrap_or(Value::Null);
     // Whoever does not have the key learns nothing, not even that this is a game.
     if asked["key"].as_str() != Some(key) {
@@ -142,6 +145,89 @@ fn attend(mut stream: TcpStream, key: &str, game: &Sender<Request>) -> std::io::
         Err(e) => json!({ "ok": false, "errors": e }),
     };
     writeln!(stream, "{line}")
+}
+
+/// Handles `GET /search?q=...&tag=...&limit=...&key=...` and `GET /catalog?key=...`.
+fn attend_http_get(stream: &mut TcpStream, request_line: &str, key: &str, game: &Sender<Request>) -> std::io::Result<()> {
+    let target = request_line.split_whitespace().nth(1).unwrap_or("");
+    let (path, qs) = target.split_once('?').unwrap_or((target, ""));
+    let mut req_key: Option<String> = None;
+    let mut query = String::new();
+    let mut tag: Option<String> = None;
+    let mut limit: Option<u64> = None;
+    for pair in qs.split('&').filter(|p| !p.is_empty()) {
+        let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
+        let val = decode_query_component(v);
+        match k {
+            "key" => req_key = Some(val),
+            "q" | "query" => query = val,
+            "tag" => tag = Some(val),
+            "limit" => limit = val.parse::<u64>().ok(),
+            _ => {}
+        }
+    }
+    if req_key.as_deref() != Some(key) {
+        return Ok(());
+    }
+    let (verb, with) = match path {
+        "/search" => (
+            "search",
+            json!({
+                "q": query,
+                "tag": tag,
+                "limit": limit.unwrap_or(20),
+            }),
+        ),
+        "/catalog" => ("catalog", Value::Null),
+        _ => return Ok(()),
+    };
+    let (reply, answer) = channel();
+    let request = Request { verb: verb.into(), with, reply };
+    let answer = if game.send(request).is_err() {
+        Err(vec!["the game is closing".into()])
+    } else {
+        answer.recv_timeout(PATIENCE * 2).unwrap_or_else(|_| Err(vec!["the game did not answer in time".into()]))
+    };
+    let body = match answer {
+        Ok(v) => json!({ "ok": true, "result": v }).to_string(),
+        Err(e) => json!({ "ok": false, "errors": e }).to_string(),
+    };
+    write!(
+        stream,
+        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+        body.len(),
+        body
+    )
+}
+
+fn decode_query_component(raw: &str) -> String {
+    let bytes = raw.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'+' => {
+                out.push(b' ');
+                i += 1;
+            }
+            b'%' if i + 2 < bytes.len() => {
+                if let Ok(hex) = std::str::from_utf8(&bytes[i + 1..i + 3]) {
+                    if let Ok(b) = u8::from_str_radix(hex, 16) {
+                        out.push(b);
+                        i += 3;
+                        continue;
+                    }
+                }
+                out.push(bytes[i]);
+                i += 1;
+            }
+            b => {
+                out.push(b);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 fn no(text: &str) -> Answer {
@@ -194,6 +280,8 @@ impl Game {
         match verb {
             "map" => Ok(self.describe_map()),
             "assets" => Ok(assets()),
+            "search" => Ok(search_assets(&with)),
+            "catalog" => Ok(catalog_assets()),
             "selection" if self.editor.active => {
                 let at = |p: Vec2| json!([p.x, p.y]);
                 Ok(json!({
@@ -383,6 +471,45 @@ impl Game {
 /// Box around everything that `p` places.
 fn zone_of(p: &Patch) -> Option<(Vec2, Vec2)> {
     p.upsert.iter().filter(|e| e.what != Type::Environment && (e.pos.is_some() || e.path.is_some() || e.polygon.is_some())).map(ground::bounds).reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)))
+}
+
+/// Semantic search over all placeable assets (`KINDS` + `palette::all()`).
+fn search_assets(with: &Value) -> Value {
+    let query = with["query"].as_str().or_else(|| with["q"].as_str()).unwrap_or("");
+    let limit = with["limit"].as_u64().map(|n| (n as usize).clamp(1, 200)).unwrap_or(20);
+    let extra_tags: Vec<&str> = with["tags"]
+        .as_array()
+        .map(|arr| arr.iter().filter_map(|v| v.as_str()).collect())
+        .unwrap_or_default();
+    let primary_tag = with["tag"].as_str().or_else(|| extra_tags.first().copied());
+
+    let mut results = super::catalog_search::search(query, primary_tag, if extra_tags.len() > 1 { 200 } else { limit });
+    if extra_tags.len() > 1 {
+        results.retain(|e| {
+            extra_tags[1..].iter().all(|tag| {
+                e.tags.iter().any(|t| t.eq_ignore_ascii_case(tag))
+                    || e.tab.eq_ignore_ascii_case(tag)
+                    || e.kind.eq_ignore_ascii_case(tag)
+            })
+        });
+        results.truncate(limit);
+    }
+
+    json!({
+        "query": query,
+        "tag": primary_tag,
+        "count": results.len(),
+        "results": results,
+    })
+}
+
+/// Full semantic catalog of all placeable assets.
+fn catalog_assets() -> Value {
+    let entries = super::catalog_search::build_catalog();
+    json!({
+        "count": entries.len(),
+        "catalog": entries,
+    })
 }
 
 /// Everything that can be named in a patch.

@@ -292,6 +292,58 @@ impl Town {
         (k < b.storeys && (b.wreck.is_none() || self.covered(b, p))).then_some((i, k))
     }
 
+    /// Zero-allocation indoor room AABB and open window/door portals for `eye`.
+    /// Returns `None` when outdoors, in top-down storey cut mode, or whenever the building has any
+    /// `ruins.rs` wall/panel damage (`b.wreck.is_some()`), so exterior geometry is never culled
+    /// through a blown-up wall.
+    #[cfg(feature = "local-water-optics")]
+    pub fn indoor_portals(&self, eye: Vec3, out: &mut [wiel_engine::RoomPortal]) -> Option<((Vec3, Vec3), usize)> {
+        if self.cut.is_some() || self.level.is_some() {
+            return None;
+        }
+        let i = self.at(Vec2::new(eye.x, eye.z))?;
+        let b = &self.buildings[i];
+        // Strictly bypass portal culling for any damaged/breached building (`ruins.rs`).
+        if b.wreck.is_some() || b.storeys == 0 {
+            return None;
+        }
+        let storey = b.storey(eye.y) as u8;
+        if storey >= b.storeys {
+            return None;
+        }
+        let y0 = b.base + storey as f32 * STOREY;
+        let y1 = y0 + STOREY;
+        if eye.y < y0 || eye.y > y1 {
+            return None;
+        }
+        let room_min = Vec3::new(b.lo.x - 0.5, y0 - 0.3, b.lo.y - 0.5);
+        let room_max = Vec3::new(b.hi.x + 0.5, y1 + 0.3, b.hi.y + 0.5);
+        let mut count = 0usize;
+        for port in &self.ports {
+            if port.building as usize != i || port.storey != storey || port.gone {
+                continue;
+            }
+            if count >= out.len() {
+                // Too many openings on this storey to fit in caller buffer: fail open conservatively.
+                return None;
+            }
+            let center = (port.hole.min + port.hole.max) * 0.5;
+            let ext = (port.hole.max - port.hole.min) * 0.5;
+            let right = Vec3::new(-port.out.y, 0.0, port.out.x).normalize_or(Vec3::X);
+            let hw = (ext.x.abs().max(ext.z.abs()) + 0.15).max(0.5);
+            let hh = (ext.y.abs() + 0.15).max(0.5);
+            out[count] = wiel_engine::RoomPortal {
+                center,
+                right,
+                up: Vec3::Y,
+                half_size: Vec2::new(hw, hh),
+                open: true,
+            };
+            count += 1;
+        }
+        Some(((room_min, room_max), count))
+    }
+
     /// Boxes that somebody with the feet at `feet` bumps into around `p`.
     pub fn bodies(&self, p: Vec2, radius: f32, feet: f32, mut f: impl FnMut(&Aabb)) {
         let (low, high) = (feet + STEP, feet + BODY);

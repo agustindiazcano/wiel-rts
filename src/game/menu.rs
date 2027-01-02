@@ -567,7 +567,7 @@ impl PauseMenu {
     pub fn focus(&self) -> impl PartialEq {
         (
             (self.selected, self.volume, self.muted, self.music_on, self.settings, self.enemies),
-            (self.maps.map(|m| (m.filter, m.selected)), self.workshop, self.threat, self.ask, self.graphics.changes, self.graphics.page.map(|p| p.selected)),
+            (self.maps.map(|m| (m.filter, m.selected)), self.workshop, self.threat, self.ask, self.graphics.changes, self.graphics.page.map(|p| (p.tab, p.selected))),
         )
     }
 

@@ -17,6 +17,16 @@ use wiel_engine::mesh::builder::*;
 use wiel_engine::mesh::{MeshKind, MeshTraits};
 use wiel_engine::types::*;
 
+#[cfg(feature = "local-water-optics")]
+const FLOOR_POLISHED: u8 = MAT_POLISHED_FLOOR;
+#[cfg(not(feature = "local-water-optics"))]
+const FLOOR_POLISHED: u8 = MAT_CONCRETE;
+
+#[cfg(feature = "local-water-optics")]
+const FLOOR_WOOD_FINE: u8 = MAT_WOOD_FINE;
+#[cfg(not(feature = "local-water-optics"))]
+const FLOOR_WOOD_FINE: u8 = MAT_WOOD;
+
 /// Floor to floor, and the slab that is part of it.
 pub const STOREY: f32 = 3.2;
 const SLAB: f32 = 0.2;
@@ -464,14 +474,17 @@ fn house(wide: bool) -> Plan {
     // The partitions keep to the right of the stairs, which end at x - 3
     let hall = -x + 5.0;
     p.around(0, &[window(-x + 2.0), door(hall + 1.0), window(x - 2.0)], &[door(hall + 1.0), window(x - 2.0)], &[window(4.5)], &[window(-2.5), window(2.5)]);
-    p.floor(0, PINE, MAT_WOOD);
+    p.floor(0, PINE, FLOOR_WOOD_FINE);
     p.wall(0, true, -0.5, (-x + 3.0, x - OUT), false, &[Op(hall + 1.0, 2.6, 0.0, 2.35)]);
     // Living room
     p.deco(0, (x - 2.6, 0.02, 2.6), (3.0, 0.015, 2.4), MAT_CLOTH, srgb(0.52, 0.20, 0.18));
     p.stack(0, MeshId::Sofa, (x - 1.9, 0.0, 0.5), 0, [0.42, 0.55, 0.66]);
     p.stand(0, MeshId::Television, (x - 3.9, 5.1), 2);
     p.stand(0, MeshId::BroadleafPlant, (x - 0.6, 0.45), 0);
-    // Kitchen
+    // Kitchen (tiled floor section)
+    let (kx0, kx1) = (-x + 3.0, x - OUT);
+    let (kz0, kz1) = (-5.5 + OUT, -0.5 - IN);
+    p.deco(0, ((kx0 + kx1) * 0.5, 0.004, (kz0 + kz1) * 0.5), (kx1 - kx0, 0.006, kz1 - kz0), FLOOR_POLISHED, [0.76, 0.78, 0.77]);
     p.stand(0, MeshId::KitchenCounter, (x - 0.50, -3.9), 3);
     p.stand(0, MeshId::Stove, (x - 0.50, -2.99), 3);
     p.stand(0, MeshId::Fridge, (x - 0.55, -1.0), 3);
@@ -482,7 +495,7 @@ fn house(wide: bool) -> Plan {
     p.lamp(0, x - 3.0, -2.5);
 
     p.around(1, &[window(-x + 2.0), window(hall - 0.0), window(x - 2.0)], &[window(-x + 2.0), window(x - 2.0)], &[window(4.5), window(-4.5)], &[window(-3.5), window(2.5)]);
-    p.floor(1, OAK, MAT_WOOD);
+    p.floor(1, OAK, FLOOR_WOOD_FINE);
     p.wall(1, false, hall + 1.0, (-5.5 + OUT, 5.5 - OUT), false, &[door(-2.5), door(2.5)]);
     p.wall(1, true, -0.5, (hall + 1.0 + IN, x - OUT), false, &[]);
     p.stand(1, MeshId::BedDouble, (x - 1.0, 0.68), 0);
@@ -512,7 +525,7 @@ fn market() -> Plan {
         &[window(6.5), window(-6.5)],
         &[window(4.5), window(-0.5)],
     );
-    p.floor(0, [0.50, 0.50, 0.48], MAT_STONE);
+    p.floor(0, [0.50, 0.50, 0.48], FLOOR_POLISHED);
     for (n, x) in [-7.5f32, -4.5, -1.5, 1.5, 4.5, 7.5].into_iter().enumerate() {
         p.shelves(0, (x, -1.0), 7, n as i32);
         p.lamp(0, x + 1.5, -1.0);
@@ -561,7 +574,7 @@ fn police() -> Plan {
     let mut p = Plan::new((10.5, 7.5), 2, srgb(0.80, 0.82, 0.85), MAT_CONCRETE, srgb(0.76, 0.80, 0.84), blue);
     p.stairs();
     p.around(0, &[window(-8.5), window(-4.5), Op(0.5, 2.6, 0.0, 2.5), window(5.5), window(8.5)], &[door(-6.5), window(0.5)], &[window(5.5)], &[window(4.5)]);
-    p.floor(0, [0.34, 0.36, 0.38], MAT_STONE);
+    p.floor(0, [0.34, 0.36, 0.38], FLOOR_POLISHED);
     // Counter of the front desk
     p.item(0, (-1.5, 2.5), (5.0, 1.05, 0.6), MAT_WOOD, OAK);
     p.deco(0, (-1.5, 1.05, 2.5), (5.1, 0.05, 0.75), MAT_WOOD, PINE);
@@ -628,7 +641,7 @@ fn hospital() -> Plan {
     let mut p = Plan::new((12.5, 7.5), 2, srgb(0.93, 0.93, 0.92), MAT_CONCRETE, srgb(0.80, 0.89, 0.87), srgb(0.55, 0.66, 0.68));
     p.stairs();
     p.around(0, &[window(-10.5), window(-6.5), Op(-0.5, 3.6, 0.0, 2.6), window(5.5), window(9.5)], &[door(-3.5), window(3.5), window(8.5)], &[window(5.5)], &[window(4.5), window(-3.5)]);
-    p.floor(0, [0.56, 0.60, 0.59], MAT_STONE);
+    p.floor(0, [0.56, 0.60, 0.59], FLOOR_POLISHED);
     p.item(0, (-4.5, 0.5), (3.4, 1.0, 0.6), MAT_PLAIN, WHITE);
     p.deco(0, (-4.5, 1.0, 0.5), (3.5, 0.05, 0.75), MAT_PLAIN, srgb(0.30, 0.55, 0.55));
     for i in 0..5 {
@@ -652,7 +665,7 @@ fn hospital() -> Plan {
     p.lamp(0, 7.0, -4.0);
     // Ward and operating room
     p.around(1, &[window(-10.5), window(-6.5), window(-2.5), window(1.5), window(5.5), window(9.5)], &[window(-5.5), window(-1.5), window(4.5), window(8.5)], &[window(5.5), window(-5.5)], &[window(3.5), window(-3.5)]);
-    p.floor(1, [0.50, 0.58, 0.57], MAT_STONE);
+    p.floor(1, [0.50, 0.58, 0.57], FLOOR_POLISHED);
     p.wall(1, false, 3.5, (-7.5 + OUT, 7.5 - OUT), false, &[Op(-3.5, 2.6, 0.0, 2.35), door(4.5)]);
     p.wall(1, true, 0.5, (3.5 + IN, 12.5 - OUT), false, &[door(11.5)]);
     for i in 0..4 {
@@ -702,7 +715,7 @@ fn mercy() -> Plan {
         &[window(6.5), window(-6.5)],
         &[window(5.5), Op(0.0, 2.0, 0.0, 2.35), window(-5.5)],
     );
-    p.floor(0, [0.56, 0.60, 0.59], MAT_STONE);
+    p.floor(0, [0.56, 0.60, 0.59], FLOOR_POLISHED);
     p.wall(0, true, 1.5, (-14.5 + IN, x), false, &[door(-10.5), Op(-2.0, 3.6, 0.0, 2.6), door(6.5), door(13.5)]);
     p.wall(0, true, -1.5, (-14.5 + IN, x), false, &[door(-10.5), door(-3.5), door(4.5), door(12.5)]);
     p.wall(0, false, -7.5, (1.5 + IN, z), false, &[]);
@@ -759,7 +772,7 @@ fn mercy() -> Plan {
         &[window(6.5), window(-6.5)],
         &[window(5.5), window(0.5), window(-5.5)],
     );
-    p.floor(1, [0.50, 0.58, 0.57], MAT_STONE);
+    p.floor(1, [0.50, 0.58, 0.57], FLOOR_POLISHED);
     p.wall(1, true, 1.5, (-14.5 + IN, x), false, &[door(-10.5), door(-2.5), door(6.5), door(13.5)]);
     p.wall(1, true, -1.5, (-14.5 + IN, x), false, &[door(-10.5), door(-2.5), door(9.5)]);
     p.wall(1, false, -7.5, (1.5 + IN, z), false, &[door(7.5)]);
@@ -822,7 +835,7 @@ fn flats() -> Plan {
         let f: &[Op] = if k == 0 { &[window(-6.5), Op(-1.5, 2.4, 0.0, 2.5), window(2.5), window(6.5)] } else { &[window(-6.5), window(-3.5), window(-0.5), window(2.5), window(6.5)] };
         let b: &[Op] = if k == 0 { &[door(-3.5), window(3.5)] } else { &[window(-6.5), window(-3.5), window(3.5), window(6.5)] };
         p.around(k, f, b, &[window(5.5), window(-5.5)], &[window(-3.5), window(3.5)]);
-        p.floor(k, if k == 0 { [0.40, 0.38, 0.35] } else { OAK }, if k == 0 { MAT_STONE } else { MAT_WOOD });
+        p.floor(k, if k == 0 { [0.40, 0.38, 0.35] } else { OAK }, if k == 0 { FLOOR_POLISHED } else { FLOOR_WOOD_FINE });
         p.wall(k, false, 0.5, (-6.5 + OUT, 6.5 - OUT), false, &[door(-3.5), door(3.5)]);
         p.wall(k, true, 0.5, (0.5 + IN, 8.5 - OUT), false, &[]);
         let c = [[0.36, 0.60, 0.48], [0.85, 0.42, 0.34], [0.38, 0.50, 0.90], [0.95, 0.78, 0.42]][k as usize];
@@ -858,7 +871,7 @@ fn station() -> Plan {
     let mut p = Plan::new((6.5, 5.5), 1, srgb(0.92, 0.92, 0.90), MAT_PLAIN, srgb(0.88, 0.88, 0.84), BRAND);
     p.stairs();
     p.around(0, &[window(-4.5), door(-0.5), front(3.5, 3.6)], &[door(3.5)], &[], &[window(1.5)]);
-    p.floor(0, [0.52, 0.52, 0.50], MAT_STONE);
+    p.floor(0, [0.52, 0.52, 0.50], FLOOR_POLISHED);
     p.shelves(0, (0.5, -0.5), 3, 41);
     p.shelves(0, (3.5, -0.5), 3, 42);
     for i in 0..3 {
@@ -919,7 +932,7 @@ fn burger() -> Plan {
     let mut p = Plan::new((8.5, 6.5), 1, srgb(0.93, 0.90, 0.83), MAT_PLAIN, srgb(0.93, 0.86, 0.72), red);
     p.stairs();
     p.around(0, &[window(-6.5), Op(-1.5, 2.4, 0.0, 2.5), front(3.5, 5.0)], &[door(-3.5), window(5.5)], &[], &[front(3.5, 3.4), window(-3.5)]);
-    p.floor(0, [0.55, 0.50, 0.42], MAT_STONE);
+    p.floor(0, [0.55, 0.50, 0.42], FLOOR_POLISHED);
     // Counter and lit menu
     p.item(0, (3.5, -0.5), (7.0, 1.05, 0.7), MAT_PLAIN, red);
     p.deco(0, (3.5, 1.05, -0.5), (7.0, 0.05, 0.85), MAT_PLAIN, [0.70, 0.69, 0.66]);
@@ -1019,7 +1032,7 @@ fn lodge(seed: i32, snow: bool) -> Plan {
             _ => -3.5,
         };
         p.around(k, &f, &b, &l, &[window(back), window(2.5)]);
-        p.floor(k, if dice(n + 13) < 0.5 { PINE } else { OAK }, MAT_WOOD);
+        p.floor(k, if dice(n + 13) < 0.5 { PINE } else { OAK }, FLOOR_WOOD_FINE);
         p.lamp(k, x - 3.0, 2.5);
         p.lamp(k, x - 3.0, -2.5);
         if k == 0 {
@@ -1148,7 +1161,7 @@ fn barn() -> Plan {
         &[window(-4.5), window(4.5)],
         &[window(-3.5), window(3.5)],
     );
-    p.floor(1, OAK, MAT_WOOD);
+    p.floor(1, OAK, FLOOR_WOOD_FINE);
     p.pallets(1, (3.0, 0.0), 4, 19);
     p.pallets(1, (-1.5, -0.5), 2, 23);
     p.lamp(1, 0.5, 2.5);
@@ -1180,7 +1193,7 @@ fn church() -> Plan {
         &[window(-6.5), window(-2.5), window(1.5), window(5.5)],
         &[window(-6.5), window(-2.5), window(1.5), window(5.5)],
     );
-    p.floor(0, [0.52, 0.50, 0.46], MAT_STONE);
+    p.floor(0, [0.52, 0.50, 0.46], FLOOR_POLISHED);
     // Center aisle carpet and oak wooden pews
     p.deco(0, (0.5, 0.02, 0.5), (1.8, 0.015, 14.5), MAT_CLOTH, srgb(0.54, 0.14, 0.14));
     for z in [-3.5f32, -1.5, 0.5, 2.5, 4.5] {

@@ -2,9 +2,36 @@
 //! street, and how they drive themselves along the paths of the soldiers.
 
 use super::*;
+use crate::game::custom::Ground;
+use crate::game::harm::GroundSurface;
 use crate::game::models::chassis::{self, Motion};
 use crate::game::world::Spot;
 use wiel_engine::math::Aabb;
+
+const GRAVITY: f32 = 9.81;
+
+/// Per-vehicle driving dynamics tuning (2D lateral grip, drifting, suspension, off-road, air control).
+#[derive(Copy, Clone, Debug)]
+pub struct DriveSpec {
+    /// Longitudinal drive acceleration (m/s^2 at low speed).
+    pub engine_force: f32,
+    /// Top forward speed (m/s).
+    pub max_speed: f32,
+    /// Lateral cornering grip multiplier (1.0 = standard sedan).
+    pub grip: f32,
+    /// Lateral grip multiplier while handbrake drifting (e.g. 0.35).
+    pub drift_factor: f32,
+    /// Vertical suspension spring stiffness (1/s^2).
+    pub suspension_k: f32,
+    /// Vertical suspension damping coefficient (1/s).
+    pub suspension_d: f32,
+    /// Mid-air pitch/roll control authority (0.0 for heavy vehicles, 1.0 for motocross).
+    pub air_control: f32,
+    /// All-wheel drive off-road traction bonus.
+    pub awd: bool,
+    /// Tracked hull: neutral/pivot steering in place and strong mud/snow/slope grip.
+    pub tracked: bool,
+}
 
 const CAR_SEATS: [Vec3; 3] = [Vec3::new(-0.45, 0.3, 0.3), Vec3::new(0.45, 0.3, -0.8), Vec3::new(-0.45, 0.3, -0.8)];
 const VAN_SEATS: [Vec3; 5] = [Vec3::new(-0.45, 0.6, 1.6), Vec3::new(0.45, 0.6, 0.0), Vec3::new(-0.45, 0.6, 0.0), Vec3::new(0.45, 0.6, -1.4), Vec3::new(-0.45, 0.6, -1.4)];
@@ -76,7 +103,7 @@ impl VehicleKind {
     }
 
     pub fn rolls(self) -> bool {
-        !self.flies() && self != Self::Boat
+        !self.flies() && !self.floats()
     }
 
     /// Share of a shot or a blow that reaches whoever drives.
@@ -86,8 +113,129 @@ impl VehicleKind {
 
     /// The driver sits in the open.
     pub fn shows_driver(self) -> bool {
-        matches!(self, Self::Boat | Self::Motorcycle)
+        matches!(self, Self::Boat | Self::JetSki | Self::Motorcycle)
     }
+
+    /// Per-class driving physics tuning.
+    pub fn drive_spec(self) -> DriveSpec {
+        match self {
+            Self::Motorcycle => DriveSpec {
+                engine_force: 12.5, max_speed: 40.0, grip: 1.15, drift_factor: 0.45,
+                suspension_k: 42.0, suspension_d: 8.5, air_control: 1.0, awd: false, tracked: false,
+            },
+            Self::Car => DriveSpec {
+                engine_force: 7.5, max_speed: 31.0, grip: 1.05, drift_factor: 0.35,
+                suspension_k: 36.0, suspension_d: 9.0, air_control: 0.15, awd: false, tracked: false,
+            },
+            Self::Hatchback => DriveSpec {
+                engine_force: 7.5, max_speed: 29.0, grip: 1.02, drift_factor: 0.35,
+                suspension_k: 36.0, suspension_d: 9.0, air_control: 0.15, awd: false, tracked: false,
+            },
+            Self::Suv => DriveSpec {
+                engine_force: 7.4, max_speed: 30.0, grip: 0.96, drift_factor: 0.38,
+                suspension_k: 28.0, suspension_d: 7.5, air_control: 0.12, awd: true, tracked: false,
+            },
+            Self::Humvee => DriveSpec {
+                engine_force: 7.0, max_speed: 26.0, grip: 0.98, drift_factor: 0.42,
+                suspension_k: 26.0, suspension_d: 7.5, air_control: 0.10, awd: true, tracked: false,
+            },
+            Self::Rover => DriveSpec {
+                engine_force: 8.0, max_speed: 29.0, grip: 1.04, drift_factor: 0.40,
+                suspension_k: 30.0, suspension_d: 7.8, air_control: 0.25, awd: true, tracked: false,
+            },
+            Self::Van | Self::PanelVan => DriveSpec {
+                engine_force: 6.0, max_speed: 27.0, grip: 0.92, drift_factor: 0.40,
+                suspension_k: 30.0, suspension_d: 8.5, air_control: 0.05, awd: false, tracked: false,
+            },
+            Self::Truck | Self::Bus | Self::SchoolBus => DriveSpec {
+                engine_force: 5.5, max_speed: 21.0, grip: 0.95, drift_factor: 0.45,
+                suspension_k: 24.0, suspension_d: 8.0, air_control: 0.0, awd: false, tracked: false,
+            },
+            Self::Apc => DriveSpec {
+                engine_force: 5.6, max_speed: 21.0, grip: 1.10, drift_factor: 0.65,
+                suspension_k: 28.0, suspension_d: 9.0, air_control: 0.0, awd: true, tracked: true,
+            },
+            Self::Tank => DriveSpec {
+                engine_force: 6.0, max_speed: 17.0, grip: 1.20, drift_factor: 0.80,
+                suspension_k: 30.0, suspension_d: 10.0, air_control: 0.0, awd: true, tracked: true,
+            },
+            Self::MediumTank => DriveSpec {
+                engine_force: 5.5, max_speed: 12.0, grip: 1.18, drift_factor: 0.80,
+                suspension_k: 30.0, suspension_d: 10.0, air_control: 0.0, awd: true, tracked: true,
+            },
+            Self::Dozer | Self::Earthmover => DriveSpec {
+                engine_force: 5.2, max_speed: 9.0, grip: 1.25, drift_factor: 0.85,
+                suspension_k: 34.0, suspension_d: 11.0, air_control: 0.0, awd: true, tracked: true,
+            },
+            Self::BlackHawk | Self::LittleBird | Self::Osprey | Self::Dropship | Self::Boat | Self::JetSki => DriveSpec {
+                engine_force: 6.0, max_speed: 20.0, grip: 1.0, drift_factor: 0.5,
+                suspension_k: 30.0, suspension_d: 9.0, air_control: 0.0, awd: false, tracked: false,
+            },
+        }
+    }
+}
+
+/// Samples the ground material under `pos` for vehicle tire traction and rolling drag.
+pub fn surface_at(world: &World, pos: Vec3) -> GroundSurface {
+    use crate::game::models::{self, relief};
+    if world.on_highway(pos) {
+        return GroundSurface::Dry;
+    }
+    let p = Vec2::new(pos.x, pos.z);
+    if let Some(made) = &world.made {
+        return match made.recipe.ground {
+            Ground::Ice => GroundSurface::Ice,
+            Ground::Snow => GroundSurface::Snow,
+            Ground::Mud => GroundSurface::Mud,
+            Ground::Sand | Ground::RedSand => GroundSurface::Sand,
+            _ => GroundSurface::Dry,
+        };
+    }
+    match world.map_id {
+        MapId::SnowTown if relief::on_ice(p.x, p.y) && !relief::is_hole(p.x, p.y) => GroundSurface::Ice,
+        MapId::Antarctica if models::antarctica::lake(p.x, p.y) < 1.0 => GroundSurface::Ice,
+        _ if relief::change(p.x, p.y) < -0.6 => GroundSurface::Mud,
+        MapId::SnowTown | MapId::Antarctica => GroundSurface::Snow,
+        MapId::Desert => GroundSurface::Sand,
+        MapId::Normandy if p.y < models::normandy::waterline(p.x) + 55.0 => GroundSurface::Sand,
+        MapId::BigCity | MapId::EmptyCity if models::bigcity::on_sand(p) => GroundSurface::Sand,
+        _ => GroundSurface::Dry,
+    }
+}
+
+/// Returns `(traction_mult, rolling_drag)` for a vehicle on `surface` at `pos`,
+/// incorporating `GroundSurface::traction()` plus AWD and tracked off-road bonuses.
+pub fn surface_traction(world: &World, pos: Vec3, drive: DriveSpec) -> (f32, f32) {
+    let surface = surface_at(world, pos);
+    let (base_grip, _) = surface.traction();
+    let p = Vec2::new(pos.x, pos.z);
+    let (traction, drag) = match surface {
+        GroundSurface::Dry => {
+            if world.soft_ground(p) {
+                let bonus: f32 = if drive.tracked { 0.18 } else if drive.awd { 0.14 } else { 0.0 };
+                ((0.78f32 + bonus).min(1.0), 1.15)
+            } else {
+                (base_grip, 1.00)
+            }
+        }
+        GroundSurface::Sand => {
+            let bonus: f32 = if drive.tracked { 0.22 } else if drive.awd { 0.16 } else { 0.0 };
+            ((0.62f32 + bonus).min(1.0), 1.35)
+        }
+        GroundSurface::Mud => {
+            let bonus: f32 = if drive.tracked { 0.30 } else if drive.awd { 0.20 } else { 0.0 };
+            ((0.48f32 + bonus).min(1.0), 1.55)
+        }
+        GroundSurface::Snow => {
+            let bonus: f32 = if drive.tracked { 0.25 } else if drive.awd { 0.18 } else { 0.0 };
+            ((0.42f32 + bonus).min(1.0), 1.30)
+        }
+        GroundSurface::Ice => {
+            let bonus: f32 = if drive.tracked { 0.18 } else if drive.awd { 0.06 } else { 0.0 };
+            ((base_grip + bonus).min(1.0), 0.85)
+        }
+    };
+    (traction, drag)
 }
 
 /// Height of a car along its length: trunk, roof and hood. None for what is as flat as its box.
@@ -204,75 +352,244 @@ impl Vehicle {
             return;
         }
         let spec = self.spec();
+        let drive = self.kind.drive_spec();
         let c = driven.unwrap_or_default();
         let mut ahead = Vec2::new(self.yaw.sin(), self.yaw.cos());
-        let mut along = Vec2::new(self.vel.x, self.vel.z).dot(ahead);
-        let work = if driven.is_some() { 0.30 + 0.70 * (along.abs() / spec.speed).min(1.0).max(c.forward.abs() * 0.5) } else { 0.0 };
+        let mut left = Vec2::new(ahead.y, -ahead.x);
+        let vel_xz = Vec2::new(self.vel.x, self.vel.z);
+        let mut v_fwd = vel_xz.dot(ahead);
+        let mut v_lat = vel_xz.dot(left);
+
+        let (half, back, front) = spec.body;
+        let prev_ground = |z: f32| world.road(self.xz() + ahead * z, self.pos);
+        let (prev_rear, prev_nose) = (prev_ground(back * 0.6), prev_ground(front * 0.6));
+        let prev_ground_y = (prev_rear + prev_nose) * 0.5;
+        let prev_pitch = (prev_rear - prev_nose).atan2((front - back) * 0.6);
+
+        let (traction, rolling_drag) = surface_traction(world, self.pos, drive);
+        let work = if driven.is_some() {
+            0.30 + 0.70 * (v_fwd.abs() / drive.max_speed).min(1.0).max(c.forward.abs() * 0.5)
+        } else {
+            0.0
+        };
         self.power += (work - self.power) * (1.0 - (-3.0 * dt).exp());
 
         // The red lights: on the brake and in reverse.
-        self.braking = driven.is_some() && (c.lift > 0.0 || c.forward < 0.0 || c.forward * along < -0.2);
+        let handbrake = driven.is_some() && c.lift > 0.0;
+        self.braking = driven.is_some() && (handbrake || c.forward < 0.0 || c.forward * v_fwd < -0.2);
 
-        // Pulls less the faster it goes; against the way it moves, the pedal is the brake.
-        const BRAKES: f32 = 13.0;
-        let stop = |v: f32, by: f32| v.signum() * (v.abs() - by * dt).max(0.0);
-        along = if driven.is_none() || c.lift > 0.0 {
-            stop(along, BRAKES)
-        } else if c.forward * along < -0.2 {
-            stop(along, BRAKES * c.forward.abs())
-        } else if c.forward != 0.0 {
-            let top = self.mobility() * c.forward * if c.forward > 0.0 { spec.speed } else { spec.back };
-            let gain = self.mobility() * spec.agility * c.forward.signum() * (1.0 - along / top).clamp(-1.0, 1.0);
-            along + gain * dt
+        let mut yaw_rate = 0.0f32;
+        let mut actual_lat_accel = 0.0f32;
+
+        if self.grounded {
+            let want_drift = handbrake && !drive.tracked && v_fwd.abs() > 4.5 && (c.turn.abs() > 0.12 || v_lat.abs() > 1.2);
+            let lat_grip_mult = if want_drift { drive.drift_factor } else { 1.0 };
+
+            // Longitudinal acceleration, braking, rolling drag, and weight-scaled slope gravity.
+            const BRAKES: f32 = 13.0;
+            let stop = |v: f32, by: f32| v.signum() * (v.abs() - by * dt).max(0.0);
+            let brake_power = BRAKES * (0.35 + 0.65 * traction);
+
+            v_fwd = if driven.is_none() || (handbrake && !want_drift) {
+                stop(v_fwd, brake_power)
+            } else if want_drift {
+                // Handbrake drift: light rear braking drag, throttle can still power through the slide.
+                let mut v = stop(v_fwd, 3.2 * traction);
+                if c.forward > 0.0 {
+                    let top = self.mobility() * c.forward * drive.max_speed;
+                    let gain = self.mobility() * drive.engine_force * (0.45 + 0.55 * traction) * (1.0 - v / top).clamp(-1.0, 1.0);
+                    v += gain * 0.65 * dt;
+                }
+                v
+            } else if c.forward * v_fwd < -0.2 {
+                stop(v_fwd, brake_power * c.forward.abs())
+            } else if c.forward != 0.0 {
+                let top = self.mobility() * c.forward * if c.forward > 0.0 { drive.max_speed } else { spec.back };
+                let accel_traction = 0.35 + 0.65 * traction;
+                let gain = self.mobility() * drive.engine_force * accel_traction * c.forward.signum() * (1.0 - v_fwd / top).clamp(-1.0, 1.0);
+                v_fwd + gain * dt
+            } else {
+                stop(v_fwd, (1.6 + 0.02 * v_fwd.abs()) * rolling_drag)
+            };
+
+            // Slope gravity projection along `ahead`: negative `prev_pitch` is uphill (pulls back).
+            // Weighted gently by mass so heavy trucks/buses visibly lose speed on steep climbs,
+            // while high-torque tracked armor retains strong climbing ability.
+            let slope_sin = prev_pitch.sin();
+            if slope_sin.abs() > 0.02 && (v_fwd.abs() > 0.05 || c.forward != 0.0) {
+                let mass_factor = (self.kilos() / 2_500.0).powf(0.18).clamp(0.85, 1.45);
+                let slope_scale = if drive.tracked { 0.45 } else { 1.0 };
+                v_fwd += GRAVITY * slope_sin * mass_factor * slope_scale * dt;
+            }
+
+            // Steering: tracked neutral/pivot steering in place at low speed; speed-sensitive steering otherwise.
+            let speed_steer = 1.0 / (1.0 + (v_fwd / 11.0).powi(2));
+            self.steer += (self.mobility().sqrt() * c.turn * spec.turn * speed_steer - self.steer) * (1.0 - (-6.0 * dt).exp());
+            let base = (front - back) * 0.62;
+            yaw_rate = if drive.tracked && v_fwd.abs() < 2.5 && c.turn.abs() > 0.05 && driven.is_some() {
+                let blend = (1.0 - v_fwd.abs() / 2.5).clamp(0.0, 1.0);
+                let pivot = c.turn * spec.turn * 1.45 * self.mobility().sqrt() * (0.45 + 0.55 * traction);
+                let roll_turn = v_fwd * self.steer.tan() / base;
+                pivot * blend + roll_turn * (1.0 - blend)
+            } else {
+                let mut rate = v_fwd * self.steer.tan() / base;
+                if want_drift {
+                    rate *= 1.25;
+                    // Counter-steer stability assist when driver steers into the slide (c.turn * v_lat > 0).
+                    if c.turn * v_lat > 0.0 {
+                        rate *= 0.65;
+                    }
+                }
+                rate
+            };
+            self.yaw += yaw_rate * dt;
+
+            // Rotate existing 2D velocity into the new heading frame to produce true lateral slip.
+            let new_ahead = Vec2::new(self.yaw.sin(), self.yaw.cos());
+            let new_left = Vec2::new(new_ahead.y, -new_ahead.x);
+            let world_vel = ahead * v_fwd + left * v_lat;
+            v_fwd = world_vel.dot(new_ahead);
+            v_lat = world_vel.dot(new_left);
+            ahead = new_ahead;
+            left = new_left;
+
+            // Lateral slip angle & traction-scaled cornering force.
+            // Ordered AI vehicles on dry pavement track lanes cleanly without lateral scrub;
+            // player-driven vehicles, handbrake drifts, and low-traction surfaces use full 2D slip.
+            if self.ordered() && !want_drift && traction >= 0.85 {
+                v_lat = 0.0;
+                actual_lat_accel = 0.0;
+                self.drifting = false;
+            } else {
+                let alpha = v_lat.atan2(v_fwd.abs() + 0.5);
+                let crisp = !want_drift && traction >= 0.85 && v_fwd.abs() < 14.0;
+                let corner_stiffness = if crisp { 60.0 } else { 22.0 } * drive.grip * lat_grip_mult;
+                let max_lat_grip = if crisp { 45.0 } else { 16.0 } * drive.grip * lat_grip_mult;
+                let f_lat = -(alpha * corner_stiffness).clamp(-max_lat_grip, max_lat_grip) * traction;
+                let dv_lat = f_lat * dt;
+                let actual_dv_lat = if dv_lat.abs() > v_lat.abs() { -v_lat } else { dv_lat };
+                v_lat += actual_dv_lat;
+                actual_lat_accel = actual_dv_lat / dt.max(1e-4);
+
+                self.drifting = want_drift || (v_lat.abs() > 2.2 && v_fwd.abs() > 5.0 && traction > 0.30);
+            }
+
+            // Motocross snappy wheelie torque on hard launch.
+            if self.kind == VehicleKind::Motorcycle {
+                let boost = if c.lift < 0.0 { 1.45 } else { 1.0 };
+                let target_wheelie = if driven.is_some() && c.forward > 0.5 && v_fwd > 0.5 && v_fwd < 16.0 {
+                    (-0.24 * boost * (1.0 - v_fwd / 18.0)).clamp(-0.38, 0.0)
+                } else {
+                    0.0
+                };
+                self.wheelie += (target_wheelie - self.wheelie) * (1.0 - (-7.5 * dt).exp());
+            } else {
+                self.wheelie = 0.0;
+            }
         } else {
-            stop(along, 1.6 + 0.02 * along.abs())
-        };
-
-        // At speed the wheels turn less, or the slightest touch would throw it across the street.
-        let grip = 1.0 / (1.0 + (along / 11.0).powi(2));
-        self.steer += (self.mobility().sqrt() * c.turn * spec.turn * grip - self.steer) * (1.0 - (-6.0 * dt).exp());
-        let (half, back, front) = spec.body;
-        let base = (front - back) * 0.62;
-        let turn = along * self.steer.tan() / base;
-        self.yaw += turn * dt;
-        ahead = Vec2::new(self.yaw.sin(), self.yaw.cos());
+            // Airborne: keep horizontal velocity under light aerodynamic drag; allow motocross mid-air pitch/lean.
+            self.drifting = false;
+            self.wheelie *= (-4.0 * dt).exp();
+            let air_drag = (-0.12 * dt).exp();
+            v_fwd *= air_drag;
+            v_lat *= air_drag;
+            if drive.air_control > 0.0 && driven.is_some() {
+                self.pitch = (self.pitch + c.forward * 2.2 * drive.air_control * dt).clamp(-0.85, 0.85);
+                self.roll = (self.roll - c.turn * 2.6 * drive.air_control * dt).clamp(-0.85, 0.85);
+            }
+        }
 
         // Small steps, so nothing thin is jumped over.
-        let far = along * dt;
-        let steps = (far.abs() / (half * 0.7)).ceil().max(1.0);
+        let step_vel = ahead * v_fwd + left * v_lat;
+        let far_vec = step_vel * dt;
+        let steps = (far_vec.length() / (half * 0.7)).ceil().max(1.0);
         let mut at = self.xz();
         for _ in 0..steps as usize {
-            at += ahead * far / steps;
+            at += far_vec / steps;
             for k in 0..5 {
                 let reach = back + half + (front - back - 2.0 * half) * k as f32 / 4.0;
                 let p = at + ahead * reach;
                 let push = world.hold(p, half, self.pos) - p;
-                (at, along) = self.bump(at, ahead, along, reach, push);
+                if push.length_squared() >= 1e-8 {
+                    let (new_at, new_fwd) = self.bump(at, ahead, v_fwd, reach, push);
+                    at = new_at;
+                    v_fwd = new_fwd;
+                    let n = push.normalize();
+                    let against_lat = (n.dot(left) * v_lat.signum()).min(0.0);
+                    v_lat *= 1.0 + against_lat;
+                }
             }
         }
-        self.vel = Vec3::new(ahead.x, 0.0, ahead.y) * along;
-        self.spin = chassis::rolled(self.look.0, self.look.1, self.spin, far);
-        // In a turn the track of the inner side runs less
-        let apart = half * 0.8 * turn * dt;
-        self.belts = [self.belts[0] + far + apart, self.belts[1] + far - apart];
+        let far = v_fwd * dt;
+        self.vel.x = ahead.x * v_fwd + left.x * v_lat;
+        self.vel.z = ahead.y * v_fwd + left.y * v_lat;
+        if self.grounded {
+            self.spin = chassis::rolled(self.look.0, self.look.1, self.spin, far);
+            // In a turn (or neutral pivot) the outer track runs more than the inner track.
+            let apart = half * 0.8 * yaw_rate * dt;
+            self.belts = [self.belts[0] + far + apart, self.belts[1] + far - apart];
+        }
 
         let ground = |z: f32| world.road(at + ahead * z, self.pos);
         let (rear, nose) = (ground(back * 0.6), ground(front * 0.6));
-        let left_dir = Vec2::new(ahead.y, -ahead.x);
-        let (left_y, right_y) = (world.road(at + left_dir * half, self.pos), world.road(at - left_dir * half, self.pos));
+        let (left_y, right_y) = (world.road(at + left * half, self.pos), world.road(at - left * half, self.pos));
         let slope_roll = (left_y - right_y).atan2(2.0 * half);
+        let ground_pitch = (rear - nose).atan2((front - back) * 0.6);
+        let ground_y = (rear + nose) * 0.5;
         let ease = 1.0 - (-12.0 * dt).exp();
-        let y = (rear + nose) * 0.5;
-        self.pos = Vec3::new(at.x, self.pos.y + (y - self.pos.y) * ease, at.y);
-        self.pitch += ((rear - nose).atan2((front - back) * 0.6) - self.pitch) * ease;
-        if self.check_tip_drive(dt, along, turn, slope_roll) {
-            self.step_rollover(dt, world);
-            return;
+
+        if self.grounded {
+            let terrain_vy = (ground_y - prev_ground_y) / dt.max(1e-4);
+            // Launch cleanly into the air if ground drops away faster than gravity over a crest/ramp.
+            let drop_pred = self.pos.y + self.vel.y * dt - 0.5 * GRAVITY * dt * dt;
+            if v_fwd.abs() > 7.0 && (drop_pred - ground_y > 0.10 || (self.vel.y > 1.2 && terrain_vy < self.vel.y - 2.2)) {
+                self.grounded = false;
+                self.vel.y -= GRAVITY * dt;
+                self.pos = Vec3::new(at.x, self.pos.y + self.vel.y * dt, at.y);
+            } else {
+                self.vel.y = terrain_vy.clamp(-12.0, 14.0);
+                self.pos = Vec3::new(at.x, self.pos.y + (ground_y - self.pos.y) * ease, at.y);
+                self.pitch += ((ground_pitch + self.wheelie) - self.pitch) * ease;
+                // Spring-damper suspension bounce.
+                let spring_a = -drive.suspension_k * self.suspension_offset - drive.suspension_d * self.suspension_vel;
+                self.suspension_vel += spring_a * dt;
+                self.suspension_offset = (self.suspension_offset + self.suspension_vel * dt).clamp(-0.35, 0.25);
+
+                if self.check_tip_drive(dt, v_fwd, actual_lat_accel, yaw_rate, slope_roll) {
+                    self.step_rollover(dt, world);
+                    return;
+                }
+                // A motorcycle leans into the turn; the rest, a little to the outside, plus ground slope.
+                let side = actual_lat_accel / GRAVITY;
+                let lean = if self.kind == VehicleKind::Motorcycle {
+                    -side.atan().clamp(-0.75, 0.75)
+                } else {
+                    (side * 0.045).clamp(-0.06, 0.06)
+                };
+                self.roll += ((slope_roll + lean) - self.roll) * (1.0 - (-7.0 * dt).exp());
+            }
+        } else {
+            self.vel.y -= GRAVITY * dt;
+            let next_y = self.pos.y + self.vel.y * dt;
+            // Relax unloaded suspension while airborne.
+            self.suspension_offset += (0.04 - self.suspension_offset) * (1.0 - (-5.0 * dt).exp());
+            self.suspension_vel *= (-5.0 * dt).exp();
+            if next_y <= ground_y {
+                let impact_vy = -self.vel.y;
+                self.pos = Vec3::new(at.x, ground_y, at.y);
+                self.vel.y = 0.0;
+                self.grounded = true;
+                // Landing compresses suspension proportionally to vertical impact speed.
+                self.suspension_vel -= (impact_vy * 0.55).min(4.5);
+                self.suspension_offset = (self.suspension_offset - (impact_vy * 0.03).min(0.28)).clamp(-0.35, 0.25);
+                if impact_vy > 11.0 && self.hp > 0.0 {
+                    let loss = ((impact_vy - 11.0) * 6.0 * self.kind.armor()).min(self.max_hp * 0.35);
+                    self.hurt_hull(loss, false);
+                }
+            } else {
+                self.pos = Vec3::new(at.x, next_y, at.y);
+            }
         }
-        // A motorcycle leans into the turn; the rest, a little to the outside, plus ground slope.
-        let side = along * turn / 9.8;
-        let lean = if self.kind == VehicleKind::Motorcycle { -side.atan().clamp(-0.75, 0.75) } else { (side * 0.045).clamp(-0.06, 0.06) };
-        self.roll += ((slope_roll + lean) - self.roll) * (1.0 - (-7.0 * dt).exp());
     }
 
     /// Kilos, about those of the real ones.
@@ -280,6 +597,7 @@ impl Vehicle {
         use VehicleKind::*;
         match self.kind {
             Motorcycle => 250.0,
+            JetSki => 320.0,
             Car | Hatchback | Rover => 1500.0,
             Suv | Van | PanelVan => 2300.0,
             Humvee => 3500.0,
@@ -478,7 +796,8 @@ impl Vehicle {
         };
         let rot = self.rotation();
         let sag = if self.overturned() { 0.0 } else { 0.025 * self.faults.flats.count_ones().min(4) as f32 };
-        let at = self.pos - Vec3::Y * sag * scale;
+        let susp = if self.overturned() { 0.0 } else { self.suspension_offset };
+        let at = self.pos + Vec3::Y * (susp - sag * scale);
         let m = Mat4::from_scale_rotation_translation(Vec3::splat(scale), rot, at);
         let prev_m = Mat4::from_scale_rotation_translation(Vec3::splat(scale), rot, at - self.vel * dt);
         let (height, _) = self.spec().pick;
@@ -960,5 +1279,93 @@ mod tests {
                 assert!(back < reverse(&cars), "{name} went {back} m in reverse to {goal}");
             }
         }
+    }
+
+    #[test]
+    fn lateral_slip_and_handbrake_drift() {
+        set_ground_profile(GroundProfile::Lab);
+        let mut world = World::generate(MapId::PhysicsLab);
+        world.props.clear();
+        world.index_colliders();
+        let mut cars = Vehicles::default();
+        let v = put(&mut cars, MeshId::Saloon, Vec2::ZERO, 0.0);
+        let car = &mut cars.list[v];
+        car.vel = Vec3::new(0.0, 0.0, 20.0);
+        let mut max_lat = 0.0f32;
+        let mut saw_drift = false;
+        let drift_ctrl = Controls { forward: 0.7, turn: 1.0, lift: 1.0, ..Default::default() };
+        for _ in 0..45 {
+            car.roll_on(DT, Some(drift_ctrl), &world);
+            let ahead = Vec2::new(car.yaw.sin(), car.yaw.cos());
+            let left = Vec2::new(ahead.y, -ahead.x);
+            let v_lat = Vec2::new(car.vel.x, car.vel.z).dot(left).abs();
+            max_lat = max_lat.max(v_lat);
+            saw_drift |= car.drifting;
+        }
+        assert!(saw_drift, "handbrake turn at speed must enter drift state");
+        assert!(max_lat > 1.2, "handbrake drift must produce measurable 2D lateral slip: max_lat={max_lat}");
+    }
+
+    #[test]
+    fn tank_neutral_pivot_steering() {
+        set_ground_profile(GroundProfile::Lab);
+        let mut world = World::generate(MapId::PhysicsLab);
+        world.props.clear();
+        world.index_colliders();
+        let mut cars = Vehicles::default();
+        let v = put(&mut cars, MeshId::Tank, Vec2::new(0.0, -30.0), 0.0);
+        let car = &mut cars.list[v];
+        let start = car.xz();
+        let pivot = Controls { forward: 0.0, turn: 1.0, ..Default::default() };
+        for _ in 0..60 {
+            car.roll_on(DT, Some(pivot), &world);
+        }
+        assert!(car.yaw > 0.35, "tank must neutral-steer in place: yaw={}", car.yaw);
+        assert!(car.xz().distance(start) < 0.25, "neutral pivot must stay near start: moved={}", car.xz().distance(start));
+        assert!(car.belts[0] > 0.2 && car.belts[1] < -0.2, "tracks must drive in opposite directions: {:?}", car.belts);
+    }
+
+    #[test]
+    fn crest_jump_airtime_motocross_control_and_suspension_landing() {
+        set_ground_profile(GroundProfile::Lab);
+        let mut world = World::generate(MapId::PhysicsLab);
+        world.props.clear();
+        world.index_colliders();
+        let mut cars = Vehicles::default();
+        let v = put(&mut cars, MeshId::Motorcycle, Vec2::ZERO, 0.0);
+        let bike = &mut cars.list[v];
+
+        // 1. Snappy wheelie torque on hard launch.
+        let launch = Controls { forward: 1.0, lift: -1.0, ..Default::default() };
+        for _ in 0..25 {
+            bike.roll_on(DT, Some(launch), &world);
+        }
+        assert!(bike.wheelie < -0.10, "motocross hard launch must lift front wheel: wheelie={}", bike.wheelie);
+
+        // 2. Airborne jump with mid-air pitch & whip control, then landing suspension compression.
+        bike.grounded = false;
+        bike.pos.y = 0.6;
+        bike.vel = Vec3::new(0.0, 5.5, 22.0);
+        bike.pitch = 0.0;
+        bike.roll = 0.0;
+        let air_ctrl = Controls { forward: -1.0, turn: 1.0, ..Default::default() };
+        let mut air_ticks = 0;
+        let mut max_air_pitch = 0.0f32;
+        let mut max_air_roll = 0.0f32;
+        let mut min_susp = 0.0f32;
+        for _ in 0..180 {
+            bike.roll_on(DT, Some(air_ctrl), &world);
+            if !bike.grounded {
+                air_ticks += 1;
+                max_air_pitch = max_air_pitch.max(bike.pitch.abs());
+                max_air_roll = max_air_roll.max(bike.roll.abs());
+            } else {
+                min_susp = min_susp.min(bike.suspension_offset);
+                break;
+            }
+        }
+        assert!(air_ticks > 30, "jump must sustain airtime under gravity: air_ticks={air_ticks}");
+        assert!(max_air_pitch > 0.25 && max_air_roll > 0.25, "motocross must respond to mid-air pitch/roll: pitch={max_air_pitch} roll={max_air_roll}");
+        assert!(bike.grounded && min_susp < -0.02, "landing must compress suspension: grounded={} min_susp={min_susp}", bike.grounded);
     }
 }

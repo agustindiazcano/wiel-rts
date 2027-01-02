@@ -23,6 +23,13 @@ pub const WALL_SOLID: u8 = 255;  // indestructible terrain/bedrock
 /// Ring-bucket count for zero-alloc Dial's Algorithm weighted flow fields.
 const DIAL_BUCKETS: usize = 128;
 
+/// Weighted flow-field step costs: 2 for land, 7 for swimmable water (exact 3.5× land cost).
+pub const LAND_STEP_COST: u16 = 2;
+pub const WATER_STEP_COST: u16 = 7;
+/// Coastal water bounds: shallow water (< 12 m) or water within < 40 m of dry shore is nav-traversable.
+const COASTAL_MAX_DEPTH: f32 = 12.0;
+const COASTAL_MAX_SHORE_DIST: u8 = 40;
+
 /// Clearance kept from walls, about the radius of a soldier.
 const CLEARANCE: f32 = 0.42;
 const FAR: u16 = u16::MAX;
@@ -72,6 +79,10 @@ pub struct Nav {
     /// Open country: long ways go by points on the line to the goal instead of street corners.
     open: bool,
     blocked: Vec<bool>,
+    /// Coastal swimmable water cells (`!blocked` with `WATER_STEP_COST` = 3.5× land cost).
+    water: Vec<bool>,
+    /// True if the current map has any swimmable coastal water cells in the nav grid.
+    has_water: bool,
     /// Material-aware breach cost per 1 m cell (`0` open, `1..254` breachable, `255` indestructible).
     wall_cost: Vec<u8>,
     /// True if the current map has any breachable walls/barriers/built structures.
@@ -92,6 +103,8 @@ pub struct Nav {
     prey_cycle: u32,
     /// Pre-allocated Dial's Algorithm buckets (zero per-frame heap allocations).
     dial_buckets: Vec<Vec<u32>>,
+    /// Dedicated 8-bucket Dial ring for 1 m water-weighted floods (runs in parallel with `dial_buckets`).
+    water_buckets: [Vec<u32>; 8],
     /// Coarse 4 m tactical influence grid (fire lanes, corpse memory, view cones).
     pub tactical: TacticalGrid,
     /// Flat BFS queue packing `(x as u32) | ((y as u32) << 16)` — zero divisions, zero wrap.
@@ -184,6 +197,79 @@ fn flood(size: usize, blocked: &[bool], area: Window, seeds: impl Iterator<Item 
     }
 }
 
+/// Water-aware Dial's Algorithm flood on a 1 m window: land steps cost `LAND_STEP_COST` (2) and
+/// swimmable coastal water steps cost `WATER_STEP_COST` (7 = 3.5× land cost).
+/// Uses an 8-bucket ring (zero per-frame heap allocations).
+fn flood_water(
+    size: usize,
+    blocked: &[bool],
+    water: &[bool],
+    area: Window,
+    seeds: impl Iterator<Item = usize>,
+    dist: &mut [u16],
+    buckets: &mut [Vec<u32>; 8],
+) {
+    let span = area.span;
+    dist.fill(FAR);
+    for b in buckets.iter_mut() {
+        b.clear();
+    }
+    let mut active = 0usize;
+    for s in seeds.filter_map(|s| area.local(size, s)) {
+        if dist[s] != 0 {
+            dist[s] = 0;
+            let (sx, sy) = (s % span, s / span);
+            buckets[0].push((sx as u32) | ((sy as u32) << 16));
+            active += 1;
+        }
+    }
+    if active == 0 {
+        return;
+    }
+    let origin = area.y * size + area.x;
+    let span_m1 = span - 1;
+    let mut cur_dist = 0usize;
+    let max_dist = (FAR - WATER_STEP_COST - 1) as usize;
+    while active > 0 && cur_dist < max_dist {
+        let b_idx = cur_dist & 7;
+        while let Some(packed) = buckets[b_idx].pop() {
+            active -= 1;
+            let x = (packed & 0xFFFF) as usize;
+            let y = (packed >> 16) as usize;
+            let i = y * span + x;
+            if dist[i] as usize != cur_dist {
+                continue;
+            }
+            let whole = origin + y * size + x;
+            let mut relax = |nx: usize, ny: usize, n: usize, whole_n: usize| {
+                if blocked[whole_n] {
+                    return;
+                }
+                let step = if water[whole_n] { WATER_STEP_COST } else { LAND_STEP_COST } as usize;
+                let nd = cur_dist + step;
+                if nd < max_dist && (nd as u16) < dist[n] {
+                    dist[n] = nd as u16;
+                    buckets[nd & 7].push((nx as u32) | ((ny as u32) << 16));
+                    active += 1;
+                }
+            };
+            if x > 0 {
+                relax(x - 1, y, i - 1, whole - 1);
+            }
+            if x < span_m1 {
+                relax(x + 1, y, i + 1, whole + 1);
+            }
+            if y > 0 {
+                relax(x, y - 1, i - span, whole - size);
+            }
+            if y < span_m1 {
+                relax(x, y + 1, i + span, whole + size);
+            }
+        }
+        cur_dist += 1;
+    }
+}
+
 /// Zero-allocation Dial's Algorithm weighted flood on a 2 m half-resolution window.
 /// `breach == false`: impassable wherever `blocked` is true; adds tactical threat cost + optional
 /// left/right pincer half-plane bias (`flank_bias`: `-1` left, `+1` right, `0` neutral).
@@ -192,6 +278,7 @@ fn flood(size: usize, blocked: &[bool], area: Window, seeds: impl Iterator<Item 
 fn flood_weighted(
     size: usize,
     blocked: &[bool],
+    water: &[bool],
     wall_cost: &[u8],
     tactical: &TacticalGrid,
     area: Window,
@@ -277,8 +364,10 @@ fn flood_weighted(
                 } else {
                     0usize
                 };
-                // Base step = 4 (2 m); threat adds up to +85 (strong enough to route around sight/fire cones!).
-                let step = (4 + (threat / if breach { 12 } else { 3 }) + side_pen + extra_wall).min(DIAL_BUCKETS - 1);
+                // Base step = 4 (2 m) on land, 14 (3.5×) in coastal water; threat adds up to +85.
+                let wet_cell = water[fi] && water[fi_r] && water[fi_d];
+                let base_step = if wet_cell { 14usize } else { 4usize };
+                let step = (base_step + (threat / if breach { 12 } else { 3 }) + side_pen + extra_wall).min(DIAL_BUCKETS - 1);
                 let nd = cur_dist + step;
                 if nd < max_dist {
                     let ni = ny * flank_span + nx;
@@ -301,6 +390,8 @@ impl Nav {
             span: 0,
             open: false,
             blocked: Vec::new(),
+            water: Vec::new(),
+            has_water: false,
             wall_cost: Vec::new(),
             has_breachable: false,
             fields: Vec::with_capacity(FIELDS),
@@ -313,6 +404,7 @@ impl Nav {
             prey_breach: Vec::new(),
             prey_cycle: 0,
             dial_buckets: (0..DIAL_BUCKETS).map(|_| Vec::new()).collect(),
+            water_buckets: std::array::from_fn(|_| Vec::new()),
             tactical: TacticalGrid::default(),
             queue: Vec::new(),
             clock: 0,
@@ -358,6 +450,7 @@ impl Nav {
         self.blocked.extend((0..cells).map(|i| !world.walkable(center(size, i))));
         self.wall_cost.clear();
         self.wall_cost.extend(self.blocked.iter().map(|&b| if b { WALL_SOLID } else { WALL_OPEN }));
+        self.mark_coastal_water(world);
         self.has_breachable = false;
         // Whole floods of a large map are only for tests and the editor
         self.queue.reserve(if large { field } else { cells });
@@ -385,6 +478,101 @@ impl Nav {
         self.floors = world.town.as_ref().map(|t| Box::new(Floors::new(t, size, &self.blocked)));
     }
 
+    /// Marks coastal/shallow swimmable water cells (`depth < 12 m` or `< 40 m` from dry shore) as
+    /// traversable at `WATER_STEP_COST` (3.5× land cost) while keeping open deep oceans blocked.
+    fn mark_coastal_water(&mut self, world: &World) {
+        let size = self.size;
+        let cells = size * size;
+        self.water.clear();
+        self.water.resize(cells, false);
+        self.has_water = false;
+
+        let mut deep_water = Vec::new();
+        let mut has_deep = false;
+        for i in 0..cells {
+            if !self.blocked[i] {
+                continue;
+            }
+            let Some(sample) = world.water_sample(center(size, i)) else { continue };
+            if !sample.swimmable {
+                continue;
+            }
+            if sample.depth < COASTAL_MAX_DEPTH {
+                self.blocked[i] = false;
+                self.water[i] = true;
+                self.wall_cost[i] = WALL_OPEN;
+                self.has_water = true;
+            } else {
+                if !has_deep {
+                    deep_water.resize(cells, false);
+                    has_deep = true;
+                }
+                deep_water[i] = true;
+            }
+        }
+        if !has_deep {
+            return;
+        }
+        // Bounded multi-source BFS from dry shore cells into water up to COASTAL_MAX_SHORE_DIST (40 m).
+        let mut shore_dist = vec![u8::MAX; cells];
+        self.queue.clear();
+        for y in 0..size {
+            for x in 0..size {
+                let i = y * size + x;
+                // Dry shoreline cell: walkable and not water, adjacent to any water cell.
+                if self.blocked[i] || self.water[i] {
+                    continue;
+                }
+                let near_water = (x > 0 && (self.water[i - 1] || deep_water[i - 1]))
+                    || (x + 1 < size && (self.water[i + 1] || deep_water[i + 1]))
+                    || (y > 0 && (self.water[i - size] || deep_water[i - size]))
+                    || (y + 1 < size && (self.water[i + size] || deep_water[i + size]));
+                if near_water {
+                    shore_dist[i] = 0;
+                    self.queue.push((x as u32) | ((y as u32) << 16));
+                }
+            }
+        }
+        let mut head = 0usize;
+        while head < self.queue.len() {
+            let packed = self.queue[head];
+            head += 1;
+            let x = (packed & 0xFFFF) as usize;
+            let y = (packed >> 16) as usize;
+            let i = y * size + x;
+            let d = shore_dist[i];
+            if d + 1 >= COASTAL_MAX_SHORE_DIST {
+                continue;
+            }
+            let nd = d + 1;
+            let mut visit = |nx: usize, ny: usize, n: usize| {
+                if shore_dist[n] != u8::MAX || !(self.water[n] || deep_water[n]) {
+                    return;
+                }
+                shore_dist[n] = nd;
+                if deep_water[n] {
+                    self.blocked[n] = false;
+                    self.water[n] = true;
+                    self.wall_cost[n] = WALL_OPEN;
+                    self.has_water = true;
+                }
+                self.queue.push((nx as u32) | ((ny as u32) << 16));
+            };
+            if x > 0 {
+                visit(x - 1, y, i - 1);
+            }
+            if x + 1 < size {
+                visit(x + 1, y, i + 1);
+            }
+            if y > 0 {
+                visit(x, y - 1, i - size);
+            }
+            if y + 1 < size {
+                visit(x, y + 1, i + size);
+            }
+        }
+    }
+
     /// Cells whose center lies between `a` and `b` on one axis.
     fn range(&self, a: f32, b: f32) -> std::ops::Range<usize> {
         let half = self.size as f32 * 0.5;
@@ -401,6 +589,7 @@ impl Nav {
             for x in self.range(lo.x, hi.x) {
                 let i = y * self.size + x;
                 self.blocked[i] = true;
+                self.water[i] = false;
                 // Keep the lowest breach cost if a breakable door/structure overlaps a wall margin.
                 if self.wall_cost[i] == WALL_OPEN || cost < self.wall_cost[i] {
                     self.wall_cost[i] = cost;
@@ -437,9 +626,18 @@ impl Nav {
         for y in self.range(lo.y, hi.y) {
             for x in self.range(lo.x, hi.x) {
                 let i = y * self.size + x;
-                let b = !world.walkable(center(self.size, i));
-                self.blocked[i] = b;
-                self.wall_cost[i] = if b { WALL_SOLID } else { WALL_OPEN };
+                let c = center(self.size, i);
+                let dry = world.walkable(c);
+                let wet = !dry
+                    && world
+                        .water_sample(c)
+                        .is_some_and(|w| w.swimmable && w.depth < COASTAL_MAX_DEPTH);
+                self.blocked[i] = !(dry || wet);
+                self.water[i] = wet;
+                if wet {
+                    self.has_water = true;
+                }
+                self.wall_cost[i] = if self.blocked[i] { WALL_SOLID } else { WALL_OPEN };
             }
         }
         for c in world.colliders().chain(world.town.iter().flat_map(|t| t.grounded())).filter(|c| c.max.x > lo.x - 1.0 && c.min.x < hi.x + 1.0 && c.max.z > lo.y - 1.0 && c.min.z < hi.y + 1.0) {
@@ -484,6 +682,7 @@ impl Nav {
                 let wet = [Vec2::ZERO, Vec2::X, Vec2::NEG_X, Vec2::Y, Vec2::NEG_Y].iter().any(|d| crate::game::models::relief::is_hole(c.x + d.x * 0.45, c.y + d.y * 0.45));
                 if wet {
                     self.blocked[i] = true;
+                    self.water[i] = false;
                     self.wall_cost[i] = WALL_SOLID;
                     if let Some(f) = &mut self.floors {
                         f.drown(i);
@@ -529,17 +728,30 @@ impl Nav {
         (0..49).map(move |k| cell(size, p + Vec2::new((k % 7) as f32 - 3.0, (k / 7) as f32 - 3.0)))
     }
 
-    /// Walking distances from the whole map to `goal`.
+    /// Dry-land walking distances from the whole map to `goal` (used by editor reachability/bridge checks).
     fn reach(&mut self, goal: Vec2) -> Vec<u16> {
         let size = self.size;
         let mut dist = vec![FAR; size * size];
-        let seed = Self::around(size, goal).filter(|&c| !self.blocked[c]).min_by(|&a, &b| center(size, a).distance(goal).total_cmp(&center(size, b).distance(goal)));
-        flood(size, &self.blocked, Window { x: 0, y: 0, span: size }, seed.into_iter(), &mut dist, &mut self.queue);
+        let area = Window { x: 0, y: 0, span: size };
+        if self.has_water {
+            let dry_blocked: Vec<bool> = self.blocked.iter().zip(&self.water).map(|(&b, &w)| b || w).collect();
+            let seed = Self::around(size, goal).filter(|&c| !dry_blocked[c]).min_by(|&a, &b| center(size, a).distance(goal).total_cmp(&center(size, b).distance(goal)));
+            flood(size, &dry_blocked, area, seed.into_iter(), &mut dist, &mut self.queue);
+        } else {
+            let seed = Self::around(size, goal).filter(|&c| !self.blocked[c]).min_by(|&a, &b| center(size, a).distance(goal).total_cmp(&center(size, b).distance(goal)));
+            flood(size, &self.blocked, area, seed.into_iter(), &mut dist, &mut self.queue);
+        }
         dist
     }
 
     pub fn is_blocked(&self, p: Vec2) -> bool {
         self.blocked[cell(self.size, p)]
+    }
+
+    /// Whether `p` is a swimmable coastal water cell in the navigation grid.
+    #[inline]
+    pub fn is_water(&self, p: Vec2) -> bool {
+        self.water.get(cell(self.size, p)).copied().unwrap_or(false)
     }
 
     /// Whether somebody can stand at `p`, on the floor at that height.
@@ -577,7 +789,7 @@ impl Nav {
             if i == goal {
                 return true;
             }
-            if self.blocked[i] {
+            if self.blocked[i] || (self.has_water && self.water[i]) {
                 return false;
             }
         }
@@ -664,7 +876,11 @@ impl Nav {
                 };
                 let f = &mut self.fields[k];
                 (f.goal, f.area) = (target, area);
-                flood(self.size, &self.blocked, area, std::iter::once(target), &mut f.dist, &mut self.queue);
+                if self.has_water {
+                    flood_water(self.size, &self.blocked, &self.water, area, std::iter::once(target), &mut f.dist, &mut self.water_buckets);
+                } else {
+                    flood(self.size, &self.blocked, area, std::iter::once(target), &mut f.dist, &mut self.queue);
+                }
                 k
             }
         };
@@ -771,12 +987,15 @@ impl Nav {
             // On large maps (span >= 128, e.g. BIG CITY 288x288), run base flood and weighted flank/breach
             // flood in parallel over disjoint output buffers (bit-for-bit identical to sequential).
             let blocked = &self.blocked;
+            let water = &self.water;
+            let has_water = self.has_water;
             let wall_cost = &self.wall_cost;
             let tactical = &self.tactical;
             let prey_area = self.prey_area;
             let flank_span = self.flank_span;
             let prey_out = &mut self.prey;
             let queue = &mut self.queue;
+            let water_buckets = &mut self.water_buckets;
             let dial_buckets = &mut self.dial_buckets;
             if self.span >= 128 {
                 std::thread::scope(|s| {
@@ -784,6 +1003,7 @@ impl Nav {
                         flood_weighted(
                             size,
                             blocked,
+                            water,
                             wall_cost,
                             tactical,
                             prey_area,
@@ -795,11 +1015,19 @@ impl Nav {
                             bias,
                         );
                     });
-                    flood(size, blocked, prey_area, seeds.iter().copied(), prey_out, queue);
+                    if has_water {
+                        flood_water(size, blocked, water, prey_area, seeds.iter().copied(), prey_out, water_buckets);
+                    } else {
+                        flood(size, blocked, prey_area, seeds.iter().copied(), prey_out, queue);
+                    }
                 });
             } else {
-                flood(size, blocked, prey_area, seeds.iter().copied(), prey_out, queue);
-                flood_weighted(size, blocked, wall_cost, tactical, prey_area, flank_span, seeds, out_weighted, dial_buckets, breach, bias);
+                if has_water {
+                    flood_water(size, blocked, water, prey_area, seeds.iter().copied(), prey_out, water_buckets);
+                } else {
+                    flood(size, blocked, prey_area, seeds.iter().copied(), prey_out, queue);
+                }
+                flood_weighted(size, blocked, water, wall_cost, tactical, prey_area, flank_span, seeds, out_weighted, dial_buckets, breach, bias);
             }
         }
     }
@@ -1016,6 +1244,46 @@ mod tests {
         let (way, needs_heavy) = nav.hunt_breach(start, goal, WALL_WOOD);
         assert!(way.length() > 0.5, "expected breach path direction");
         assert!(!needs_heavy, "wooden section should be breachable by WALL_WOOD power");
+    }
+
+    #[test]
+    fn coastal_water_is_traversable_and_deep_ocean_is_excluded() {
+        crate::game::models::set_ground_profile(crate::game::models::GroundProfile::Carrier);
+        let world = World::generate(MapId::Carrier);
+        let nav = Nav::new(&world);
+        // Right off the carrier deck edge (-X < -24.0, depth 17 m) is within < 40 m of dry deck: traversable coastal water!
+        let coastal = Vec2::new(-32.0, 40.0);
+        assert!(nav.is_water(coastal) && !nav.is_blocked(coastal), "expected coastal water near carrier deck to be traversable");
+        // Far out in open ocean (> 45 m from carrier/islets, depth 17 m >= 12 m): must remain blocked so open ocean never floods!
+        let deep_ocean = Vec2::new(-90.0, 40.0);
+        assert!(nav.is_blocked(deep_ocean) && !nav.is_water(deep_ocean), "expected deep open ocean > 40 m from shore to stay blocked");
+    }
+
+    #[test]
+    fn weighted_water_nav_prefers_short_land_bridge_over_swimming() {
+        let mut nav = Nav::new(&World::generate(MapId::EarthOutpost));
+        nav.blocked.fill(false);
+        nav.water.fill(false);
+        nav.has_water = true;
+        // A 10 m wide river along x in [-5, 5], with a dry bridge at y = 8..10.
+        // Straight swim across = 10 m * 3.5 = 35 land-equivalent; detour via bridge at y = 9 is ~18 m land!
+        for y in 0..nav.size {
+            let wy = y as f32 - nav.size as f32 * 0.5 + 0.5;
+            if (8.0..=10.5).contains(&wy) {
+                continue;
+            }
+            for x in 0..nav.size {
+                let wx = x as f32 - nav.size as f32 * 0.5 + 0.5;
+                if (-5.0..=5.0).contains(&wx) {
+                    nav.water[y * nav.size + x] = true;
+                }
+            }
+        }
+        let start = Vec2::new(-8.0, 0.0);
+        let goal = Vec2::new(8.0, 0.0);
+        let dir = nav.steer(start, goal);
+        // Should steer northward (+Y) toward the dry bridge instead of swimming straight east (+X).
+        assert!(dir.y > 0.3, "expected detour toward dry bridge (+Y), got {dir:?}");
     }
 
     /// Cost of a window of BIG CITY, with a wall every 12 m: runs along with `crowd_cost`.

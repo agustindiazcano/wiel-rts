@@ -7,7 +7,7 @@ use wiel_engine::renderer::Renderer;
 use wiel_engine::types::{InstanceRaw, Sprite, TimeOfDay};
 
 use crate::game::custom::dials::{self, Dial};
-use crate::game::custom::{Plan, Season, Set, Sky};
+use crate::game::custom::{Plan, Season, Set, Sky, SpaceStorm};
 use crate::game::ids::MeshId;
 use crate::game::models::terrain_height;
 
@@ -78,9 +78,22 @@ impl WeatherShow {
         self.clouds(renderer, plan, time, eye);
         halo(renderer, plan, hour, eye);
         let mist = plan.dial(Dial::Mist);
-        if mist > 0.0 {
+        let fog_range = plan.dial(Dial::FogRange);
+        if mist > 0.0 || fog_range <= 20.0 {
             let light = [1.0, 0.62, 0.16][time as usize];
-            self.mist(renderer, eye + ahead * 20.0, mist, [0.70 * light, 0.75 * light, 0.80 * light, 1.0]);
+            let dense_force = mist.max(((20.0 - fog_range) / 19.0).clamp(0.0, 1.0));
+            self.mist(
+                renderer,
+                eye + ahead * if fog_range <= 12.0 { 4.0 } else { 20.0 },
+                dense_force,
+                fog_range,
+                plan.dial(Dial::MistSpeed),
+                plan.dial(Dial::MistHeight),
+                [0.70 * light, 0.75 * light, 0.80 * light, 1.0],
+            );
+        }
+        if plan.sky() == Sky::Space && plan.space_storm() != SpaceStorm::Off {
+            self.space_ion_arcs(renderer, plan.space_storm(), eye);
         }
         for (k, (dial, speed)) in FALLS.into_iter().enumerate() {
             let force = plan.dial(dial);
@@ -128,6 +141,10 @@ impl WeatherShow {
                     let size = 0.035 + 0.035 * dice(k ^ 77).x;
                     drop(k, 0.45, Vec3::splat(size), Quat::IDENTITY, shade([0.95, 0.97, 1.0], 1.3));
                 }
+                let wind_force = plan.dial(Dial::Wind);
+                if force >= 0.35 && wind_force >= 0.35 {
+                    self.snow_drift(renderer, center, force, wind_force, shade([0.84, 0.90, 0.98], 1.15));
+                }
             }
             Dial::Ash => {
                 for k in 0..(most * force * 0.6) as u32 {
@@ -174,18 +191,103 @@ impl WeatherShow {
         }
     }
 
-    /// Low banks that stay on the ground, thickest where it is low.
-    fn mist(&self, renderer: &mut Renderer, center: Vec3, force: f32, color: [f32; 4]) {
-        const SIDE: Vec3 = Vec3::new(130.0, 1.0, 130.0);
+    /// Blowing ground-drift snow whiteout sheet aligned with the wind.
+    fn snow_drift(&self, renderer: &mut Renderer, center: Vec3, force: f32, wind_force: f32, color: [f32; 4]) {
+        const SIDE: Vec3 = Vec3::new(84.0, 1.0, 84.0);
         let color = [0, 1, 2].map(|k| (color[k].min(1.0).powf(1.0 / 2.2) * 255.0) as u8);
+        let whiteout = force >= 0.8 && wind_force >= 0.7;
+        let count = (renderer.by_mode([48.0, 96.0]) * force * (0.4 + 0.6 * wind_force)) as u32;
+        for k in 0..count {
+            let d = dice(k ^ 6161);
+            let mut p = wrap(Vec3::new(d.x * SIDE.x, 0.0, d.z * SIDE.z) + self.drift * (0.9 + 0.5 * d.y), Vec3::new(center.x, 0.0, center.z), SIDE);
+            let edge = (Vec2::new(p.x - center.x, p.z - center.z).length() / (SIDE.x * 0.5)).min(1.0);
+            let size = 4.5 + 6.5 * d.y;
+            p.y = terrain_height(p.x, p.z).max(0.0) + size * 0.18 + 2.2 * d.z;
+            let dist = p.distance(renderer.camera_pos());
+            let near = if whiteout {
+                ((dist - 0.8) / 2.5).clamp(0.0, 1.0)
+            } else {
+                ((dist - 3.5) / 7.5).clamp(0.0, 1.0)
+            };
+            let gust = 0.75 + 0.25 * (self.time * 1.4 + d.x * 9.0).sin();
+            let alpha = ((1.0 - edge * edge) * near * gust * (38.0 + 58.0 * force * wind_force)).min(220.0) as u8;
+            renderer.submit_sprite(Sprite { pos: p.to_array(), size, color: [color[0], color[1], color[2], alpha], turn: d.x * 6.0 + self.time * 0.22, heat: 0.0, erosion: 0.22 });
+        }
+    }
+
+    /// Low banks that stay on the ground, thickest where it is low.
+    /// Removes the 4..14 m near-fade hole when dense low-visibility fog (`fog_range <= 20 m`) is active.
+    #[allow(clippy::too_many_arguments)]
+    fn mist(&self, renderer: &mut Renderer, center: Vec3, force: f32, fog_range: f32, mist_speed: f32, mist_height: f32, color: [f32; 4]) {
+        let dense = fog_range <= 20.0;
+        let side_len = if dense { (fog_range * 4.5).clamp(18.0, 90.0) } else { 130.0 };
+        let side = Vec3::new(side_len, 1.0, side_len);
+        let color = [0, 1, 2].map(|k| (color[k].min(1.0).powf(1.0 / 2.2) * 255.0) as u8);
+        let drift_scale = 0.25 * mist_speed.max(0.0);
         for k in 0..(renderer.by_mode([60.0, 130.0]) * (0.3 + 0.7 * force)) as u32 {
             let d = dice(k ^ 9091);
-            let mut p = wrap(Vec3::new(d.x * SIDE.x, 0.0, d.z * SIDE.z) + self.drift * 0.25, Vec3::new(center.x, 0.0, center.z), SIDE);
-            let edge = (Vec2::new(p.x - center.x, p.z - center.z).length() / (SIDE.x * 0.5)).min(1.0);
-            let size = 7.0 + 6.0 * d.y;
-            p.y = terrain_height(p.x, p.z).max(0.0) + size * 0.34;
-            let near = ((p.distance(renderer.camera_pos()) - 4.0) / 10.0).clamp(0.0, 1.0);
-            renderer.submit_sprite(Sprite { pos: p.to_array(), size, color: [color[0], color[1], color[2], ((1.0 - edge * edge) * near * (22.0 + 60.0 * force)) as u8], turn: d.x * 6.0 + self.time * 0.04, heat: 0.0, erosion: 0.15 });
+            let mut p = wrap(Vec3::new(d.x * side.x, 0.0, d.z * side.z) + self.drift * drift_scale, Vec3::new(center.x, 0.0, center.z), side);
+            let edge = (Vec2::new(p.x - center.x, p.z - center.z).length() / (side.x * 0.5)).min(1.0);
+            let size = if dense { (1.8 + 3.2 * d.y).min(fog_range * 0.85 + 1.2) } else { 7.0 + 6.0 * d.y };
+            p.y = terrain_height(p.x, p.z).max(0.0) + (size * 0.28 + d.z * mist_height * 0.45).min(mist_height);
+            let dist = p.distance(renderer.camera_pos());
+            let near = if dense {
+                ((dist - 0.35) / 1.25).clamp(0.0, 1.0)
+            } else {
+                ((dist - 4.0) / 10.0).clamp(0.0, 1.0)
+            };
+            let alpha = ((1.0 - edge * edge) * near * (24.0 + 66.0 * force)).min(210.0) as u8;
+            renderer.submit_sprite(Sprite { pos: p.to_array(), size, color: [color[0], color[1], color[2], alpha], turn: d.x * 6.0 + self.time * 0.04 * mist_speed, heat: 0.0, erosion: 0.15 });
+        }
+    }
+
+    /// High-altitude glowing plasma/ion arcs and charged dust motes during `Sky::Space` storms.
+    fn space_ion_arcs(&self, renderer: &mut Renderer, mode: SpaceStorm, eye: Vec3) {
+        let (arc_col, mote_col, count) = match mode {
+            SpaceStorm::Off => return,
+            SpaceStorm::Nebula => ([0.45, 0.35, 0.95, 2.2], [160u8, 140, 255], 16u32),
+            SpaceStorm::IonStorm => ([0.22, 0.82, 1.0, 3.8], [110u8, 225, 255], 28u32),
+            SpaceStorm::SolarFlare => ([1.0, 0.48, 0.16, 4.4], [255u8, 165, 95], 32u32),
+        };
+        // Drifting charged cosmic motes around the viewer.
+        let mote_box = Vec3::new(48.0, 24.0, 48.0);
+        for k in 0..count {
+            let d = dice(k ^ 0x5A17);
+            let p = wrap(d * mote_box + self.drift * 0.15 + Vec3::Y * (self.time * 0.4 * (d.y - 0.5)), eye, mote_box);
+            let pulse = 0.5 + 0.5 * (self.time * 3.0 + d.x * 12.0).sin();
+            renderer.submit_sprite(Sprite {
+                pos: p.to_array(),
+                size: 0.28 + 0.35 * d.z,
+                color: [mote_col[0], mote_col[1], mote_col[2], (90.0 + 130.0 * pulse) as u8],
+                turn: d.y * 6.28,
+                heat: -1.4,
+                erosion: 0.0,
+            });
+        }
+        // High-altitude plasma/ion discharge arcs for IonStorm and SolarFlare.
+        if matches!(mode, SpaceStorm::IonStorm | SpaceStorm::SolarFlare) {
+            let slot = (self.time * 1.8) as u32;
+            let phase = (self.time * 1.8).fract();
+            if phase < 0.38 {
+                let fade = 1.0 - phase / 0.38;
+                let d = dice(slot ^ 0x104A);
+                let ang = d.x * std::f32::consts::TAU;
+                let dist = 55.0 + d.y * 75.0;
+                let base = eye + Vec3::new(ang.cos() * dist, 38.0 + d.z * 32.0, ang.sin() * dist);
+                let dir = Vec3::new(-ang.sin(), (d.z - 0.5) * 0.4, ang.cos()).normalize();
+                let mut prev = base;
+                for s in 1..=6u32 {
+                    let j = dice(slot * 13 + s);
+                    let next = base + dir * (s as f32 * 9.5) + (j - Vec3::splat(0.5)) * 7.5;
+                    let seg = next - prev;
+                    let len = seg.length().max(0.1);
+                    let mid = (prev + next) * 0.5;
+                    let rot = Quat::from_rotation_arc(Vec3::Y, seg / len);
+                    let m = Mat4::from_scale_rotation_translation(Vec3::new(0.28, len * 1.05, 0.28), rot, mid);
+                    renderer.submit(MeshId::Box, InstanceRaw::new(m, [arc_col[0], arc_col[1], arc_col[2], arc_col[3] * fade]), mid, len);
+                    prev = next;
+                }
+            }
         }
     }
 

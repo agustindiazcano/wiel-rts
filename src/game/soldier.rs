@@ -11,6 +11,7 @@ use crate::game::allies::Role;
 use crate::game::ids::MeshId;
 use crate::game::content::CharacterId;
 use crate::game::clip::{self, Moves, Stance};
+use crate::game::player::Stance as Posture;
 use crate::game::{legs, tape};
 use crate::game::weapons::{Detail, WeaponKind};
 
@@ -1177,6 +1178,137 @@ pub fn swimming(surface: Vec3, yaw: f32, phase: f32) -> Skeleton {
     Skeleton { weapon: body, body, head, legs: [hips * lt, hips * ls, hips * rt, hips * rs], arms: [ru, rf, lu, lf], pelvis: hips, hinges: [rh, lh] }
 }
 
+/// Procedural swimming and diving skeleton for `Stance::SwimSurface` and `Stance::SwimDive`.
+/// `swim_pitch` is the 3D swim velocity pitch in radians (`[-1.134, 1.134]`, positive = ascending).
+pub fn pose_swim(p: &SoldierPose, frame: &Frame, stance: Posture, swim_pitch: f32) -> Skeleton {
+    let alive = (1.0 - p.death).clamp(0.0, 1.0);
+    let move_k = p.stride.clamp(0.0, 1.0) * alive;
+    let root = Mat4::from_rotation_translation(Quat::from_rotation_y(p.yaw), p.ground);
+    let dir_root = |d: Vec3| root.transform_vector3(d).normalize_or(d);
+
+    let (hips, body, head, legs, arms, hinges) = match stance {
+        Posture::SwimDive => {
+            // Torso pitched along 3D swim velocity vector (horizontal FRAC_PI_2 +/- 65 deg = 1.134 rad).
+            let dive_pitch = (std::f32::consts::FRAC_PI_2 - swim_pitch.clamp(-1.134, 1.134)) * alive;
+            let hips = root * Mat4::from_translation(Vec3::new(0.0, 0.85, -0.25)) * Mat4::from_rotation_x(dive_pitch);
+            let body = hips;
+            let head = body * Mat4::from_translation(frame.neck) * Mat4::from_rotation_x(-0.45 * alive);
+
+            // Synchronized breaststroke/flutter scissor kick.
+            let kick_phase = p.phase + 0.6;
+            let kick = kick_phase.sin() * (0.26 + 0.14 * move_k);
+            let bend = 0.20 + 0.42 * (-kick_phase.cos()).max(0.0);
+            let (lt, ls, _) = leg(1.0, 0.0, kick, bend + (-kick).max(0.0) * 0.35);
+            let (rt, rs, _) = leg(-1.0, 0.0, -kick, bend + kick.max(0.0) * 0.35);
+
+            // Smooth symmetric breaststroke arm pull aligned to torso trajectory.
+            let reach = p.phase.cos() * 0.5 + 0.5;
+            let sweep = p.phase.sin().max(0.0);
+            let side = |s: f32| {
+                let shoulder = body.transform_point3(Vec3::new(s * frame.shoulder.x, frame.shoulder.y, frame.shoulder.z));
+                let local_hand = Vec3::new(
+                    s * (0.14 + 0.38 * sweep),
+                    frame.shoulder.y + 0.10 + 0.38 * reach - 0.22 * (1.0 - reach),
+                    0.14 + 0.16 * reach,
+                );
+                let palm = body.transform_vector3(Vec3::new(-s * 0.4, -0.6, -0.7)).normalize_or(Vec3::NEG_Z);
+                let pole = body.transform_vector3(Vec3::new(s, -0.2, -0.8)).normalize_or(Vec3::NEG_Z);
+                arm(shoulder, body.transform_point3(local_hand), palm, pole)
+            };
+            let ([ru, rf, rh], [lu, lf, lh]) = (side(-1.0), side(1.0));
+            (hips, body, head, [hips * lt, hips * ls, hips * rt, hips * rs], [ru, rf, lu, lf], [rh, lh])
+        }
+        _ => {
+            // SwimSurface: ~10 deg forward when treading water, ~62 deg (55-70 deg) when moving.
+            let torso_pitch = (0.175 + 0.905 * move_k) * alive;
+            let roll = (p.phase.sin() * 0.24 * move_k) * alive;
+            let hips = root
+                * Mat4::from_translation(Vec3::new(0.0, 0.72 + 0.22 * move_k, -0.22 * move_k))
+                * Mat4::from_rotation_x(torso_pitch);
+            let body = hips * Mat4::from_rotation_y(roll);
+            // Head stays level above the waterline regardless of torso forward pitch.
+            let head_rot = Quat::from_rotation_y(p.yaw) * Quat::from_rotation_x(0.06 * (1.0 - move_k) - 0.08 * move_k);
+            let head = Mat4::from_rotation_translation(head_rot, body.transform_point3(frame.neck));
+
+            // Flutter leg kick scaled by swim speed (gentle bicycle tread when stationary).
+            let kick_amp = 0.18 + 0.26 * move_k;
+            let kick_freq = 2.0 + 1.0 * move_k;
+            let l_kick = (p.phase * kick_freq).sin() * kick_amp;
+            let r_kick = -l_kick;
+            let l_knee = 0.22 + 0.48 * (1.0 - move_k) + (-l_kick).max(0.0) * 0.65;
+            let r_knee = 0.22 + 0.48 * (1.0 - move_k) + (-r_kick).max(0.0) * 0.65;
+            let (lt, ls, _) = leg(1.0, 0.0, l_kick, l_knee);
+            let (rt, rs, _) = leg(-1.0, 0.0, r_kick, r_knee);
+
+            // Alternating freestyle sweep when moving; gentle breaststroke sculling when treading.
+            let side = |s: f32| {
+                let shoulder = body.transform_point3(Vec3::new(s * frame.shoulder.x, frame.shoulder.y, frame.shoulder.z));
+                let a = -p.phase + if s > 0.0 { 0.0 } else { std::f32::consts::PI };
+                let crawl = Vec3::new(s * (0.14 + 0.06 * a.cos().abs()), 0.30 * a.sin(), 0.48 * a.cos());
+                let b = p.phase * 1.4;
+                let tread = Vec3::new(s * (0.30 + 0.14 * b.sin()), -0.18 + 0.08 * b.cos(), 0.24 + 0.10 * b.cos());
+                let target = shoulder + root.transform_vector3(tread.lerp(crawl, move_k));
+                let pole = dir_root(Vec3::new(s, 0.45 * move_k - 0.35 * (1.0 - move_k), -0.3));
+                arm(shoulder, target, dir_root(Vec3::NEG_Y), pole)
+            };
+            let ([ru, rf, rh], [lu, lf, lh]) = (side(-1.0), side(1.0));
+            (hips, body, head, [hips * lt, hips * ls, hips * rt, hips * rs], [ru, rf, lu, lf], [rh, lh])
+        }
+    };
+
+    // Weapon stowed across the back while swimming.
+    let weapon = body * Mat4::from_translation(Vec3::new(0.0, 0.22, -0.20)) * Mat4::from_rotation_z(0.35);
+    Skeleton { weapon, body, head, legs, arms, pelvis: hips, hinges }
+}
+
+/// Poses and submits a swimming or diving soldier with optional motion-vector history.
+pub fn submit_swimming(renderer: &mut Renderer, p: &SoldierPose, stance: Posture, swim_pitch: f32, moves: Option<&Moves>) -> Mat4 {
+    let id = p.outfit.character();
+    let textured = renderer.character_frame(id);
+    let s = pose_swim(p, &textured.unwrap_or(FRAME), stance, swim_pitch);
+    film(p, &s, 1.0);
+    let bones = s.palette();
+    let prev = moves.and_then(|mv| mv.swap_prev(bones, s.weapon));
+    let center = p.ground + Vec3::new(0.0, 0.85, 0.0);
+    if let Some([helmet, webbing]) = p.outfit.kit() {
+        if let Some((pb, _)) = prev {
+            renderer.submit_moving(helmet, InstanceRaw::new(s.head, p.tint), pb[1], center, CULL_RADIUS);
+            renderer.submit_moving(webbing, InstanceRaw::new(s.body, p.tint), pb[0], center, CULL_RADIUS);
+        } else {
+            renderer.submit(helmet, InstanceRaw::new(s.head, p.tint), center, CULL_RADIUS);
+            renderer.submit(webbing, InstanceRaw::new(s.body, p.tint), center, CULL_RADIUS);
+        }
+    }
+    if textured.is_some() {
+        if let Some((pb, _)) = prev {
+            renderer.submit_character_moving(id, &bones, &pb, p.tint, center, CULL_RADIUS);
+        } else {
+            renderer.submit_character(id, &bones, p.tint, center, CULL_RADIUS);
+        }
+        return s.weapon;
+    }
+    let mut part = |mesh: MeshId, model: Mat4, prev_model: Option<Mat4>| {
+        if let Some(pm) = prev_model {
+            renderer.submit_moving(mesh, InstanceRaw::new(model, p.tint), pm, center, CULL_RADIUS);
+        } else {
+            renderer.submit(mesh, InstanceRaw::new(model, p.tint), center, CULL_RADIUS);
+        }
+    };
+    let prev_torso = prev.map(|(pb, _)| [pb[0], pb[1], pb[1]]);
+    for (k, (mesh, m)) in p.outfit.torso().into_iter().zip([s.body, s.head, s.head]).enumerate() {
+        part(mesh, m, prev_torso.map(|pt| pt[k]));
+    }
+    let prev_legs = prev.map(|(pb, _)| [pb[9], pb[10], pb[11], pb[12]]);
+    for (k, (mesh, m)) in p.outfit.legs().into_iter().zip(s.legs).enumerate() {
+        part(mesh, m, prev_legs.map(|pl| pl[k]));
+    }
+    let prev_arms = prev.map(|(pb, _)| [pb[3], pb[5], pb[6], pb[8]]);
+    for (k, (mesh, m)) in p.outfit.arms().into_iter().zip(s.arms).enumerate() {
+        part(mesh, m, prev_arms.map(|pa| pa[k]));
+    }
+    s.weapon
+}
+
 /// The bones of somebody in plain clothes.
 pub fn plain(p: &SoldierPose) -> Skeleton {
     pose(p, &PLAIN)
@@ -1506,5 +1638,55 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn swim_surface_and_dive_produce_valid_distinct_limbs() {
+        let tread = pose_swim(&test_pose(WeaponKind::AssaultRifle, 0.0, 0.5), &FRAME, Posture::SwimSurface, 0.0);
+        let surface_move = pose_swim(&test_pose(WeaponKind::AssaultRifle, 0.9, 0.5), &FRAME, Posture::SwimSurface, 0.0);
+        let dive_down = pose_swim(&test_pose(WeaponKind::AssaultRifle, 0.9, 0.5), &FRAME, Posture::SwimDive, -0.75);
+        let dive_up = pose_swim(&test_pose(WeaponKind::AssaultRifle, 0.9, 0.5), &FRAME, Posture::SwimDive, 0.75);
+
+        // Every limb matrix must be a valid right-handed rigid transform (no mirroring/NaN).
+        for skel in [&tread, &surface_move, &dive_down, &dive_up] {
+            for m in skel.palette() {
+                assert!(m.is_finite(), "non-finite bone matrix");
+                assert!(m.determinant() > 0.99, "mirrored/scaled bone det={}", m.determinant());
+            }
+        }
+
+        // Moving on surface pitches torso much further forward than treading water (~62 deg vs ~10 deg).
+        assert!(
+            surface_move.body.y_axis.z > tread.body.y_axis.z + 0.45,
+            "expected moving SwimSurface torso forward pitch > treading: move={} tread={}",
+            surface_move.body.y_axis.z,
+            tread.body.y_axis.z
+        );
+
+        // Head stays nearly upright/level above waterline on surface even while torso pitches forward.
+        assert!(surface_move.head.y_axis.y > 0.95, "head should remain level above water, got {}", surface_move.head.y_axis.y);
+
+        // SwimDive pitches torso distinctly along 3D dive velocity (nose-down vs nose-up).
+        assert!(
+            dive_down.body.y_axis.y < dive_up.body.y_axis.y - 0.5,
+            "expected SwimDive pitch to follow 3D velocity: down={} up={}",
+            dive_down.body.y_axis.y,
+            dive_up.body.y_axis.y
+        );
+
+        // SwimSurface (alternating crawl) and SwimDive (symmetric breaststroke) produce distinct arm poses.
+        let r_surf = surface_move.arms[1].w_axis.truncate();
+        let l_surf = surface_move.arms[3].w_axis.truncate();
+        let r_dive = dive_down.arms[1].w_axis.truncate();
+        let l_dive = dive_down.arms[3].w_axis.truncate();
+        assert!(
+            (r_surf.z - l_surf.z).abs() > 0.10,
+            "expected alternating freestyle arms on surface: r={r_surf} l={l_surf}"
+        );
+        assert!(
+            (r_dive.z - l_dive.z).abs() < 0.05,
+            "expected symmetric breaststroke arms in dive: r={r_dive} l={l_dive}"
+        );
+        assert!(r_surf.distance(r_dive) > 0.15, "expected distinct surface vs dive arm transforms");
     }
 }

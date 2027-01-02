@@ -65,6 +65,9 @@ pub enum Act {
     Power,
     Set(Set),
     Dial(Dial),
+    WaterScope,
+    WaterNeon,
+    LocalWaterWaves,
     Hour(f32),
     /// The waves follow the mix of the map.
     UseMix,
@@ -102,7 +105,7 @@ pub enum Act {
 impl Act {
     /// Follows the mouse while the button is down.
     pub fn slides(self) -> bool {
-        matches!(self, Self::Scroll | Self::Radius | Self::Power | Self::Dial(_) | Self::Weight(_) | Self::From(_) | Self::Health | Self::Mags | Self::Grenades | Self::Medkits)
+        matches!(self, Self::Scroll | Self::Radius | Self::Power | Self::Dial(_) | Self::LocalWaterWaves | Self::Weight(_) | Self::From(_) | Self::Health | Self::Mags | Self::Grenades | Self::Medkits)
     }
 }
 

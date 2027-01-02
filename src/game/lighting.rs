@@ -38,12 +38,59 @@ pub fn look(time_of_day: TimeOfDay, map: MapId, storm: f32, flash: f32, space: O
     SceneLook {
         lighting,
         sky: Sky { time_of_day, alien: matches!(map, MapId::AlienHive | MapId::XenomorphPrime | MapId::Terraformation | MapId::HiveWorld | MapId::Chimera | MapId::Vault), scorched: storm, space },
-        clear_water: matches!(map, MapId::Carrier | MapId::Fortress | MapId::Normandy | MapId::WaterLab | MapId::GraphicsLab | MapId::Amoeba | MapId::Devonian),
+        clear_water: matches!(map, MapId::Carrier | MapId::Fortress | MapId::Normandy | MapId::WaterLab | MapId::GraphicsLab | MapId::Amoeba | MapId::Devonian | MapId::AirfieldRange),
         waves: 0.0,
         sea,
         view,
         scene: map as u32,
     }
+}
+
+/// Rebalances flat TOASTER-era daytime ambient on advanced presets where SSILVB GI/AO is active.
+pub fn rebalance_advanced_day(l: &mut Lighting, map: MapId, time_of_day: TimeOfDay) {
+    if time_of_day != TimeOfDay::Day {
+        return;
+    }
+    match map {
+        MapId::BigCity | MapId::EmptyCity | MapId::Town => l.ambient = 0.38,
+        MapId::Normandy => l.ambient = 0.40,
+        MapId::EarthOutpost => l.ambient = 0.32,
+        _ => {}
+    }
+}
+
+/// Volumetric cloud, 3D mist, and space-storm defaults for built-in maps.
+#[cfg(feature = "local-water-optics")]
+pub fn atmosphere_fx(map: MapId, cloud_flash: [f32; 4]) -> wiel_engine::AtmosphereFx {
+    let mut fx = wiel_engine::AtmosphereFx { cloud_flash, ..Default::default() };
+    match map {
+        MapId::Blackstorm => {
+            fx.cloud_coverage = 0.92;
+            fx.cloud_thickness = 1.65;
+            fx.cloud_altitude = 480.0;
+            fx.cloud_type = 2; // Anvil
+            fx.mist_speed = 0.55;
+            fx.mist_height = 10.0;
+        }
+        MapId::Antarctica | MapId::SnowTown => {
+            fx.cloud_coverage = 0.72;
+            fx.cloud_type = 1; // Stratus
+            fx.mist_speed = 0.85;
+            fx.mist_height = 6.0;
+        }
+        MapId::Jungle | MapId::Amoeba => {
+            fx.cloud_coverage = 0.58;
+            fx.cloud_altitude = 90.0;
+            fx.cloud_type = 4; // ValleyMist
+            fx.mist_speed = 0.25;
+            fx.mist_height = 12.0;
+        }
+        MapId::HiveWorld => {
+            fx.space_storm = 1.0; // Nebula when in orbit
+        }
+        _ => {}
+    }
+    fx
 }
 
 /// Picture of the combat visor: the light that there is, lifted to a cold and even twilight.
@@ -60,6 +107,10 @@ pub fn lift_dark(l: &mut Lighting) {
 }
 
 fn lighting_preset(time_of_day: TimeOfDay, map_id: MapId) -> Lighting {
+    if map_id == MapId::AirfieldRange {
+        let l = lighting_preset(time_of_day, MapId::EarthOutpost);
+        return Lighting { fog_start: 280.0, fog_end: 1350.0, ..l };
+    }
     if map_id == MapId::PhysicsLab {
         // Its stations are up to 200 m away.
         let l = lighting_preset(time_of_day, MapId::EarthOutpost);
@@ -78,7 +129,7 @@ fn lighting_preset(time_of_day: TimeOfDay, map_id: MapId) -> Lighting {
             flashlight: 0.0,
         },
         // The maps made in the editor have their own light, see `custom::Plan::look`.
-        MapId::EarthOutpost | MapId::PhysicsLab | MapId::ProvingGround | MapId::Custom => match time_of_day {
+        MapId::EarthOutpost | MapId::PhysicsLab | MapId::ProvingGround | MapId::AirfieldRange | MapId::Custom => match time_of_day {
             TimeOfDay::Day => Lighting {
                 sun_dir: Vec3::new(0.55, 0.78, 0.30).normalize(),
                 sun_color: [1.05, 0.96, 0.82],
