@@ -3132,8 +3132,22 @@ impl Game {
             lighting::rebalance_advanced_day(&mut look.lighting, self.world.map_id, self.menu.time_of_day);
         }
         if self.world.map_id == MapId::Devonian {
-            look.waves = 0.18;
-            look.lighting.fog_end -= ((-eye.y - 6.0) * 0.86).clamp(0.0, 15.0);
+            if eye.y >= 0.0 {
+                // Above the waves: bright sunlit Devonian air, open sky and coastal horizon.
+                look.waves = 0.24;
+                look.lighting.sun_color = [1.34, 1.18, 0.94];
+                look.lighting.ambient = 0.56;
+                look.lighting.sky_color = [0.42, 0.68, 0.88];
+                look.lighting.ground_color = [0.16, 0.34, 0.42];
+                look.lighting.fog_color = [0.58, 0.76, 0.86];
+                look.lighting.fog_start = 55.0;
+                look.lighting.fog_end = 340.0;
+            } else {
+                look.waves = 0.18;
+                look.lighting.fog_color = [0.030, 0.140, 0.190];
+                look.lighting.fog_start = 10.0;
+                look.lighting.fog_end = 65.0 - ((-eye.y - 6.0) * 0.86).clamp(0.0, 15.0);
+            }
         }
         self.tint_voyage(eye, &mut look);
         if view == wiel_engine::lighting::View::Eye {
@@ -3288,6 +3302,7 @@ impl Game {
         self.render_npcs(renderer);
         self.render_chimera(renderer);
         self.amoeba.render(renderer, &self.camera);
+        self.devonian.sync_pbr(renderer, self.world.map_id == MapId::Devonian);
         if self.world.map_id == MapId::Devonian {
             self.devonian.render(renderer);
         }

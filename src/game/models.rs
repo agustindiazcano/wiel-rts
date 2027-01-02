@@ -60,6 +60,7 @@ pub mod relief;
 pub mod snowtown;
 pub mod amoeba;
 pub mod devonian;
+pub mod devonian_pbr;
 pub mod amoeba_creatures;
 pub mod amoeba_farm;
 pub mod amoeba_ground;

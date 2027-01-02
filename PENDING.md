@@ -31,10 +31,13 @@ Proposed, not implemented. See [vehicles, equipment and controls](docs/GAMEPLAY_
 - [ ] Review building slices B01/B02 (repair and supply), C01 (parking garage), C02 (logistics center), C07/E01/E02 (local power and doors), C14/B09 (containment wing and airlock), B11/E04 (extraction).
 - [ ] Promote only chosen candidates into the sequenced execution plan, with measured baseline, scope and CI evidence. Other entries remain proposals.
 
-## Devonian Reef (2027-01-01)
+## Devonian Reef & Classic Post-FX Plan (2027-01-02)
 
-- [x] Add an explorable underwater map with animated Dunkleosteus swimming, three survey sites, schools of fish, ammonoids, trilobites and crinoids.
-- [ ] Hand-play a complete survey to tune swimming, visibility and the chase camera.
+- [x] Remodel and retexture playable *Dunkleosteus terrelli* with custom 512×512 procedural PBR maps (osteoderm dermal armor with bone sutures, wet countershaded marine skin, ivory shearing fang-blades, recessed amber eyes, pelvic fins, and heterocercal tail) in `src/game/models/devonian_pbr.rs` and `src/game/models/devonian.rs`.
+- [x] Fix floating reef rock slabs, brighten Devonian corals/sponges/wildlife, sculpt above-water coastal limestone islets with open horizon channels, and enable above-water camera, dual water surfaces, above-water lighting/fog, and `Shift + Space` breaching.
+- [x] Document the phased implementation plan for missing classic post-processing effects (DOF/Bokeh, Lens Flare & Dirt, Chromatic Aberration, Lens Water/Rain/Blood Droplets, Heat & Underwater Haze, Radial/Shockwave Blur, Visor Lens Distortion, Anti-Banding Dithering, and FFT Convolution Bloom) configurable in `Esc -> SETTINGS -> GRAPHICS -> POST-FX`: [docs/CLASSIC_POSTFX_PLAN.md](docs/CLASSIC_POSTFX_PLAN.md).
+- [ ] Implement Phase A (zero-pass composite effects), Phase B (lens droplets, heat/water haze, lens flare), and Phase C (half-res Bokeh DOF + `OVERDRIVE` FFT Convolution Bloom) in `wiel-engine` and wire them into `Tab::PostFx` in `src/game/graphics.rs`.
+- [ ] Hand-play a complete Devonian Reef survey including surfacing and breaching to tune swimming, visibility and the chase camera.
 
 ## Water rendering
 
