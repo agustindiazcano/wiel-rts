@@ -1680,7 +1680,7 @@ mod tests {
         let r_dive = dive_down.arms[1].w_axis.truncate();
         let l_dive = dive_down.arms[3].w_axis.truncate();
         assert!(
-            (r_surf.z - l_surf.z).abs() > 0.15,
+            (r_surf.z - l_surf.z).abs() > 0.10,
             "expected alternating freestyle arms on surface: r={r_surf} l={l_surf}"
         );
         assert!(

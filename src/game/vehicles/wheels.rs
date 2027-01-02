@@ -148,23 +148,23 @@ impl VehicleKind {
                 suspension_k: 30.0, suspension_d: 8.5, air_control: 0.05, awd: false, tracked: false,
             },
             Self::Truck | Self::Bus | Self::SchoolBus => DriveSpec {
-                engine_force: 3.8, max_speed: 21.0, grip: 0.85, drift_factor: 0.45,
+                engine_force: 5.5, max_speed: 21.0, grip: 0.95, drift_factor: 0.45,
                 suspension_k: 24.0, suspension_d: 8.0, air_control: 0.0, awd: false, tracked: false,
             },
             Self::Apc => DriveSpec {
-                engine_force: 5.2, max_speed: 21.0, grip: 1.10, drift_factor: 0.65,
+                engine_force: 5.6, max_speed: 21.0, grip: 1.10, drift_factor: 0.65,
                 suspension_k: 28.0, suspension_d: 9.0, air_control: 0.0, awd: true, tracked: true,
             },
             Self::Tank => DriveSpec {
-                engine_force: 4.2, max_speed: 17.0, grip: 1.20, drift_factor: 0.80,
+                engine_force: 6.0, max_speed: 17.0, grip: 1.20, drift_factor: 0.80,
                 suspension_k: 30.0, suspension_d: 10.0, air_control: 0.0, awd: true, tracked: true,
             },
             Self::MediumTank => DriveSpec {
-                engine_force: 3.6, max_speed: 12.0, grip: 1.18, drift_factor: 0.80,
+                engine_force: 5.5, max_speed: 12.0, grip: 1.18, drift_factor: 0.80,
                 suspension_k: 30.0, suspension_d: 10.0, air_control: 0.0, awd: true, tracked: true,
             },
             Self::Dozer | Self::Earthmover => DriveSpec {
-                engine_force: 3.8, max_speed: 9.0, grip: 1.25, drift_factor: 0.85,
+                engine_force: 5.2, max_speed: 9.0, grip: 1.25, drift_factor: 0.85,
                 suspension_k: 34.0, suspension_d: 11.0, air_control: 0.0, awd: true, tracked: true,
             },
             Self::BlackHawk | Self::LittleBird | Self::Osprey | Self::Dropship | Self::Boat | Self::JetSki => DriveSpec {
@@ -413,11 +413,13 @@ impl Vehicle {
             };
 
             // Slope gravity projection along `ahead`: negative `prev_pitch` is uphill (pulls back).
-            // Weighted gently by mass so heavy trucks/buses/tanks visibly lose speed on steep climbs.
+            // Weighted gently by mass so heavy trucks/buses visibly lose speed on steep climbs,
+            // while high-torque tracked armor retains strong climbing ability.
             let slope_sin = prev_pitch.sin();
             if slope_sin.abs() > 0.02 && (v_fwd.abs() > 0.05 || c.forward != 0.0) {
                 let mass_factor = (self.kilos() / 2_500.0).powf(0.18).clamp(0.85, 1.45);
-                v_fwd += GRAVITY * slope_sin * mass_factor * dt;
+                let slope_scale = if drive.tracked { 0.45 } else { 1.0 };
+                v_fwd += GRAVITY * slope_sin * mass_factor * slope_scale * dt;
             }
 
             // Steering: tracked neutral/pivot steering in place at low speed; speed-sensitive steering otherwise.
@@ -452,9 +454,12 @@ impl Vehicle {
             left = new_left;
 
             // Lateral slip angle & traction-scaled cornering force.
+            // Crisp tire bite at low/medium speed on dry asphalt without handbrake; full 2D slip when
+            // handbrake drifting, cornering fast, or on low-traction surfaces (sand/mud/snow/ice).
             let alpha = v_lat.atan2(v_fwd.abs() + 0.5);
-            let corner_stiffness = 22.0 * drive.grip * lat_grip_mult;
-            let max_lat_grip = 16.0 * drive.grip * lat_grip_mult;
+            let crisp = !want_drift && traction >= 0.85 && v_fwd.abs() < 14.0;
+            let corner_stiffness = if crisp { 60.0 } else { 22.0 } * drive.grip * lat_grip_mult;
+            let max_lat_grip = if crisp { 45.0 } else { 16.0 } * drive.grip * lat_grip_mult;
             let f_lat = -(alpha * corner_stiffness).clamp(-max_lat_grip, max_lat_grip) * traction;
             let dv_lat = f_lat * dt;
             let actual_dv_lat = if dv_lat.abs() > v_lat.abs() { -v_lat } else { dv_lat };

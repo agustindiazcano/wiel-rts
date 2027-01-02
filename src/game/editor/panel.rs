@@ -44,7 +44,7 @@ const UNITS: [(&str, &[&str]); 8] = [
         "civilian", "civilian_female", "civilian_walk", "civilian_female_walk",
         "civilian_run", "civilian_female_run",
     ]),
-    ("VEHICLES", &["black_hawk", "little_bird", "boat", "humvee", "motorcycle", "rover", "apc", "tank", "medium_tank"]),
+    ("VEHICLES", &["black_hawk", "little_bird", "boat", "jetski", "humvee", "motorcycle", "rover", "apc", "tank", "medium_tank"]),
     ("ENEMIES", &["shambler", "runner", "brute", "soldier", "guard"]),
     ("CREATURES", &["raptor", "rex", "squid", "drone", "warrior", "scarab", "mantis", "worm", "tyrant", "queen"]),
     ("MACHINES", &["android", "juggernaut", "sentinel", "walker"]),
@@ -367,9 +367,9 @@ impl Editor {
         let groups: [(&str, &[Set], &[Dial]); 6] = [
             ("TIME", &[Set::Sun, Set::Moon, Set::SunHeight], &[Dial::Hour, Dial::DayCycle, Dial::SunHeading, Dial::Halo]),
             ("LIGHT", &[Set::LightColor], &[Dial::LightPower, Dial::Shade, Dial::NightLight, Dial::Red, Dial::Green, Dial::Blue]),
-            ("CLOUDS AND FOG", &[Set::Sky, Set::FogColor], &[Dial::Clouds, Dial::CloudSize, Dial::Fog, Dial::Mist]),
+            ("CLOUDS AND FOG", &[Set::Sky, Set::CloudType, Set::FogColor], &[Dial::Clouds, Dial::CloudSize, Dial::Fog, Dial::FogRange, Dial::Mist, Dial::MistSpeed, Dial::MistHeight]),
             ("RAIN AND OTHERS", &[], &[Dial::Rain, Dial::Snow, Dial::Sand, Dial::Ash, Dial::Leaves]),
-            ("WIND AND LIGHTNING", &[], &[Dial::Wind, Dial::WindFrom, Dial::Lightning]),
+            ("WIND AND LIGHTNING", &[Set::SpaceStorm], &[Dial::Wind, Dial::WindFrom, Dial::Lightning, Dial::StormSize, Dial::CloudLightning]),
             ("SEASON", &[Set::Season], &[Dial::SnowCover]),
         ];
         for (k, (name, sets, gauges)) in groups.into_iter().enumerate() {

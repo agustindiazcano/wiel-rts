@@ -728,15 +728,17 @@ impl Nav {
         (0..49).map(move |k| cell(size, p + Vec2::new((k % 7) as f32 - 3.0, (k / 7) as f32 - 3.0)))
     }
 
-    /// Walking distances from the whole map to `goal`.
+    /// Dry-land walking distances from the whole map to `goal` (used by editor reachability/bridge checks).
     fn reach(&mut self, goal: Vec2) -> Vec<u16> {
         let size = self.size;
         let mut dist = vec![FAR; size * size];
-        let seed = Self::around(size, goal).filter(|&c| !self.blocked[c]).min_by(|&a, &b| center(size, a).distance(goal).total_cmp(&center(size, b).distance(goal)));
         let area = Window { x: 0, y: 0, span: size };
         if self.has_water {
-            flood_water(size, &self.blocked, &self.water, area, seed.into_iter(), &mut dist, &mut self.water_buckets);
+            let dry_blocked: Vec<bool> = self.blocked.iter().zip(&self.water).map(|(&b, &w)| b || w).collect();
+            let seed = Self::around(size, goal).filter(|&c| !dry_blocked[c]).min_by(|&a, &b| center(size, a).distance(goal).total_cmp(&center(size, b).distance(goal)));
+            flood(size, &dry_blocked, area, seed.into_iter(), &mut dist, &mut self.queue);
         } else {
+            let seed = Self::around(size, goal).filter(|&c| !self.blocked[c]).min_by(|&a, &b| center(size, a).distance(goal).total_cmp(&center(size, b).distance(goal)));
             flood(size, &self.blocked, area, seed.into_iter(), &mut dist, &mut self.queue);
         }
         dist
