@@ -125,3 +125,21 @@ fn creature_correct_landing(q: Posed, rest_y: f32, h3: vec3<f32>, k3: vec3<f32>,
     let out_n = mix(mix(upper_n, lower_n, w_k), n, w_a);
     return Posed(vec3<f32>(q.p.x, out_p), normalize(vec3<f32>(q.n.x, out_n)));
 }
+
+// Signed acceleration and steering (or a damped gaze target at rest).
+fn body_cue(bits: u32) -> vec2<f32> {
+    if (bits == 0u) { return vec2<f32>(0.0); }
+    return (vec2<f32>(f32((bits >> 16u) & 63u), f32((bits >> 22u) & 63u)) - vec2<f32>(31.0)) / 31.0;
+}
+
+fn body_yaw(q: Posed, root: vec3<f32>, angle: f32) -> Posed {
+    let sc = sin_cos(angle);
+    return Posed(root + rot_y(q.p - root, sc), rot_y(q.n, sc));
+}
+
+fn body_roll(q: Posed, root: vec3<f32>, angle: f32) -> Posed {
+    let sc = sin_cos(angle);
+    let p = q.p - root;
+    return Posed(root + vec3<f32>(p.x*sc.y-p.y*sc.x, p.x*sc.x+p.y*sc.y, p.z),
+        vec3<f32>(q.n.x*sc.y-q.n.y*sc.x, q.n.x*sc.x+q.n.y*sc.y, q.n.z));
+}

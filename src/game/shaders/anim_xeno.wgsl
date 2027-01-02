@@ -110,11 +110,12 @@ fn animate(vert: VertexInput, inst: CreatureInstance) -> Posed {
     let part = select(select(baked, 0, baked >= 10), 1, baked == 8 || baked == 9);
     let is_quad = inst.pos_scale.w < 0.0;
     let packed_phase = inst.anim_params.y;
-    let grounded = packed_phase <= -1.0 && inst.anim_params.z == 0.0;
+    let grounded = packed_phase <= -1.0;
     let motion = decode_creature_gait(packed_phase);
     let walk_phase = select(packed_phase, motion.x * 2.0 * PI, grounded);
     let strength = select(1.0, motion.y, grounded);
-    let packed = inst.anim_params.z;
+    let packed = select(inst.anim_params.z, 0.0, grounded);
+    let cue = body_cue(select(0u, bitcast<u32>(inst.anim_params.z), grounded));
     // Under zero, a pose of combat of somebody alive in 0..-4, and over it, by eights, the same state.
     let posed = packed < 0.0;
     let state = i32(select(floor(packed * 0.5), floor(-packed / 8.0), posed));
@@ -148,7 +149,7 @@ fn animate(vert: VertexInput, inst: CreatureInstance) -> Posed {
     let spine_flex = select(gait_c * 0.07, gait_c * 0.24, is_quad) * alive_mult * (1.0 - crawl);
     let torso_yaw = select(swing * 0.17, swing * 0.09, is_quad) * (1.0 - crawl);
     let torso_sc = sin_cos(torso_yaw);
-    let lean = mix(select(select(0.50, 0.34, grounded), 1.16, is_quad) + spine_flex, 1.38, crawl);
+    let lean = select(0.0, cue.x * select(0.15, 0.065, is_quad), grounded) + mix(select(select(0.50, 0.34, grounded), 1.16, is_quad) + spine_flex, 1.38, crawl);
     let body_drop = mix(select(select(0.08, 0.08 * strength, grounded), select(0.30, 0.18 + 0.12 * strength, grounded), is_quad), 0.50, crawl);
 
     var q = Posed(vert.pos, vert.normal.xyz);
@@ -227,7 +228,10 @@ fn animate(vert: VertexInput, inst: CreatureInstance) -> Posed {
             let counter = sign_s * swing;
             let sh = vec3<f32>(side, 1.33, 0.04);
             let el = vec3<f32>(sign(side) * 0.365, 1.01, -0.03);
-            q = creature_arm(q, sh, el, -0.72 + counter * 0.30, -0.52 + counter * 0.18, 0.055);
+            let delayed = sign_s * sin(walk_phase - 0.52) * strength;
+            let wrist = sign_s * sin(walk_phase - 0.96) * strength;
+            q = turn(q, vec3<f32>(sign(side)*0.34,0.70,0.05), (0.24*wrist - 0.14*cue.x)*(1.0-smoothstep(0.65,0.75,vert.pos.y)));
+            q = creature_arm(q, sh, el, -0.72 + counter * 0.30 - 0.16*cue.x, -0.52 + delayed * 0.24, 0.055);
         } else {
             // Predatory reaching claws with aggressive alternating slash-pump
             let slash = select(sign_s * swing * 0.62, sin(beat * 16.0 + sign_s * 1.6) * 0.85, fights);
@@ -271,6 +275,27 @@ fn animate(vert: VertexInput, inst: CreatureInstance) -> Posed {
         q.p.y = q.p.y - body_drop + bob;
     }
 
+    if (grounded) {
+        let hip = hip_pivot + vec3<f32>(0.0, bob-body_drop, 0.0);
+        let neck = hip + rot_x(neck_pivot-hip_pivot, sin_cos(lean));
+        let weight = select(1.0, smoothstep(0.18,0.76,vert.pos.y), part == 4 || part == 5);
+        let trunk = smoothstep(0.76,1.35,vert.pos.y);
+        let turn_lead = cue.y * select(0.25,0.10,is_quad);
+        let roll = select(0.075 * gait - 0.10*cue.y*strength, 0.0, is_quad);
+        let twist = select(0.12*gait_c,0.0,is_quad);
+        let breath = (1.0-strength) * sin(beat*3.1);
+        let spine = select(trunk,0.0,part == 6 || part == 7);
+        q = body_roll(q, hip, roll * weight * (1.0-0.74*spine));
+        q = body_yaw(q, hip, weight * (twist*(1.0-spine) + turn_lead*spine));
+        q = turn(q, hip, 0.038 * breath * spine);
+        if (part == 1) {
+            q = body_yaw(q, neck, cue.y * (0.50 - 0.26*strength));
+            q = turn(q, neck, -0.10*cue.x - 0.032*breath);
+        }
+        if (part == 6 || part == 7) {
+            q = body_yaw(q, hip, (-1.6*twist - 0.26*cue.y)*smoothstep(0.18,1.7,-vert.pos.z));
+        }
+    }
     if (is_dying) {
         q = turn(q, vec3<f32>(0.0, 0.14, 0.0), death_t * 1.48);
         q.p.y = q.p.y - death_t * 0.05;

@@ -3182,7 +3182,7 @@ impl ZombieManager {
                 && self.cling(i) == 0 && !self.flesh[i].tumble.active()
                 && self.flesh[i].crawl < 0.05 && self.flesh[i].lost == 0
                 && matches!(self.mind[i].pounce.stage, PounceStage::Ready);
-            self.creature_gait[i].advance(pos, self.scale[i], dt, gait, grounded);
+            self.creature_gait[i].tick(pos, self.scale[i], dt, gait, grounded, self.yaw[i]);
         }
         // O(1) each, via swap_remove
         self.clear_bodies();
@@ -4755,9 +4755,9 @@ impl ZombieManager {
                 };
                 let inst = CreatureInstance {
                     pos_scale: [px, base_y, pz, scale],
-                    anim_params: [self.yaw[i], if state == 0.0 && matches!(beast, CreatureId::Rex | CreatureId::Raptor) {
-                        self.creature_gait[i].packed()
-                    } else { self.walk_phase[i] }, state],
+                    anim_params: if state == 0.0 && matches!(beast, CreatureId::Rex | CreatureId::Raptor) {
+                        [self.yaw[i], self.creature_gait[i].packed(), self.creature_gait[i].dynamics()]
+                    } else { [self.yaw[i], self.walk_phase[i], state] },
                     color: [r, g, b, flash],
                 };
                 let prev_inst = creature_previous(&self.previous_creature[i], clip::now(), inst);
@@ -4779,9 +4779,9 @@ impl ZombieManager {
                 };
                 let inst = CreatureInstance {
                     pos_scale: [px, base_y, pz, packed_scale],
-                    anim_params: [self.yaw[i], if state == 0.0 {
-                        self.creature_gait[i].packed()
-                    } else { self.walk_phase[i] }, state],
+                    anim_params: if state == 0.0 {
+                        [self.yaw[i], self.creature_gait[i].packed(), self.creature_gait[i].dynamics()]
+                    } else { [self.yaw[i], self.walk_phase[i], state] },
                     color: [r, g, b, flash],
                 };
                 let prev_inst = creature_previous(&self.previous_creature[i], clip::now(), inst);

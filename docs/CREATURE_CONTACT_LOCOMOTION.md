@@ -1,5 +1,20 @@
 # Ground-contact creature locomotion — phase 2
 
+## Revision 5 — creature dynamics (2027-01-02)
+
+Rex, Raptor, upright alien and Runner use a critically damped response to speed changes, yaw rate and idle gaze targets. Dinosaurs add bounded planar support anchors and toe hinges. The lab and gameplay share the same controller. Local all-targets check, 19 creature tests, rig validation and native command-camera capture passed. Remaining work includes uneven ground, alien horizontal locking, visibility in combat and physical GPU timing.
+
+The simulation integrates a second-order response once per actor, with independent rates and gaze periods. The negative-phase branch uses the otherwise idle state float for two signed six-bit cues and four four-bit dinosaur foot offsets. A fixed bit prefix keeps values finite. Action states retain the original layout. Each dinosaur foot caches its world target during stance and releases over the last 0.10 cycle. Corrections are capped at 7 cm in model space and quantized in 1 cm steps. The procedural toes use a shared hinge. This is a bounded approximation and cannot guarantee zero slip. Neck compensation and lateral tail response are phase-driven approximations. The Runner retains its original fore/hind landing solver.
+
+Evidence and design references:
+- https://pmc.ncbi.nlm.nih.gov/articles/PMC8457660/ — Coelophysis tail angular momentum and hip phase. Species amplitudes here are artistic choices.
+- https://pmc.ncbi.nlm.nih.gov/articles/PMC5237368/ — ostrich toe joints during stance.
+- https://pmc.ncbi.nlm.nih.gov/articles/PMC2291359/ — emu hip loading in level walking.
+- https://doi.org/10.1152/jn.00966.2004 — avian head stabilization.
+- https://graphics.cs.wisc.edu/Papers/2002/KSG02/ — footplant constraints.
+
+Capture the standard command camera with map animlab, tp 32 15, cam command, hud off, fixeddt 0.0208333333 and 120 successive screenshot commands. Compare the higher-x lane for each pair. Isolated takes use sandbox/creature_contact_video.py --take current for lanes 0 through 3. The older numerical references test the underlying V4 equations only and do not cover final vertex motion.
+
 ## Revision 4 — stance compression and recoil
 The grounded Rex and Raptor lower the pelvis twice per stride with 0.105 and 0.135 m full-strength local travel, respectively. The chest follows with a short pitch delay around the hip. The upright hive alien absorbs the vertical delta above the ankle while preserving its previous foot path. The Runner adds up to 0.042 m of compression near the two landing phases before its existing paw correction. These are authored phase curves informed by the spring-mass model (https://pmc.ncbi.nlm.nih.gov/articles/PMC5046951/). Amplitudes are visual tuning parameters. Real forces, terrain reactions, collision bounds and AI are unchanged. Review turns, variant meshes and real-GPU frame times separately.
 

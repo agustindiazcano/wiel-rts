@@ -36,11 +36,20 @@ pub(super) struct CreatureGait {
     previous: Vec2,
     cycle: f32,
     strength: f32,
+    yaw: Option<f32>,
+    speed: f32,
+    response: Vec2,
+    rate: Vec2,
+    anchors: [Option<Vec2>; 2],
+    offsets: u32,
+    clock: f32,
 }
 
 impl CreatureGait {
     pub(super) fn new(pos: Vec2, phase: f32) -> Self {
-        Self { previous: pos, cycle: (phase / std::f32::consts::TAU).rem_euclid(1.0), strength: 0.0 }
+        Self { previous: pos, cycle: (phase / std::f32::consts::TAU).rem_euclid(1.0), strength: 0.0,
+            yaw: None, speed: 0., response: Vec2::ZERO, rate: Vec2::ZERO,
+            anchors: [None; 2], offsets: 0x7777, clock: phase * 1.71 }
     }
 
     /// Sample the resolved position once per simulation tick, including branches that return
@@ -70,6 +79,66 @@ impl CreatureGait {
         }
     }
 
+    // One critically damped response per actor. Integrate the exact constant
+    // target solution so hitches cannot destabilize steering or braking.
+    pub(super) fn tick(&mut self, pos: Vec2, scale: f32, dt: f32, kind: GaitKind, grounded: bool, yaw: f32) {
+        if dt <= 0.0 { return; }
+        let size = scale.abs().max(0.01);
+        let distance = pos.distance(self.previous) / size;
+        self.advance(pos, scale, dt, kind, grounded);
+        if !grounded || !distance.is_finite() || distance > 0.35 + 18.0 * dt {
+            *self = Self::new(pos, self.cycle * std::f32::consts::TAU);
+            return;
+        }
+        let speed = distance / dt;
+        let turn = yaw - self.yaw.replace(yaw).unwrap_or(yaw);
+        let turn = (turn + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI;
+        let (frequency, period) = match kind {
+            GaitKind::Rex => (9., 5.2), GaitKind::Raptor => (16., 3.1),
+            GaitKind::Alien => (12., 4.0), GaitKind::Runner => (17., 3.6),
+        };
+        self.clock = (self.clock + dt).rem_euclid(period * 2.);
+        // Look, hold and release. The gaze cue drives the neck and thorax at rest.
+        let t = self.clock / period;
+        let u = t.fract();
+        let scan = ((u - 0.12) * 5.).clamp(0.,1.) * ((0.83-u)*4.).clamp(0.,1.);
+        let gaze = scan * if t < 1. { 0.86 } else { -0.65 };
+        let target = Vec2::new((speed-self.speed)/(dt*12.), turn/(dt*3.) + gaze*(1.-self.strength))
+            .clamp(Vec2::splat(-1.),Vec2::ONE);
+        self.speed = speed;
+        let delta = self.response-target;
+        let v = self.rate + frequency*delta;
+        let decay = (-frequency*dt).exp();
+        self.response = target + (delta + v*dt)*decay;
+        self.rate = (self.rate - frequency*dt*v)*decay;
+        if !matches!(kind, GaitKind::Rex | GaitKind::Raptor) { return; }
+        let (duty, z0) = if kind == GaitKind::Rex { (0.62,-0.075) } else { (0.58,-0.14) };
+        let (sn,cs) = yaw.sin_cos();
+        let right = Vec2::new(cs,-sn);
+        let forward = Vec2::new(sn,cs);
+        self.offsets = 0;
+        for side in 0..2 {
+            let u = (self.cycle + side as f32 * 0.5).fract();
+            let mut correction = Vec2::ZERO;
+            if u < duty && self.strength > 0.16 {
+                let z = z0 + kind.cycle_length()*self.strength*(duty*0.5-u);
+                let nominal = pos + size*(right*(side as f32*0.4-0.2)+forward*z);
+                let error = (*self.anchors[side].get_or_insert(nominal)-nominal)/size;
+                let release = ((duty-u)/0.10).clamp(0.,1.);
+                correction = Vec2::new(error.dot(right),error.dot(forward)).clamp_length_max(0.07)*release;
+            } else { self.anchors[side] = None; }
+            let quant = |v:f32| (7. + 100.*v).round().clamp(0.,14.) as u32;
+            self.offsets |= (quant(correction.x) | (quant(correction.y)<<4)) << (side*8);
+        }
+    }
+
+    // Only sent on the negative-phase branch. The fixed exponent prefix keeps
+    // all bit patterns finite and distinct from untouched action states.
+    pub(super) fn dynamics(&self) -> f32 {
+        let q = |v:f32| (31.+31.*v).round().clamp(0.,62.) as u32;
+        f32::from_bits(0x40000000 | self.offsets | (q(self.response.x)<<16) | (q(self.response.y)<<22))
+    }
+
     pub(super) fn packed(self) -> f32 { pack(self.cycle, self.strength) }
 }
 
@@ -85,6 +154,19 @@ mod tests {
 
     fn unpack(sample: f32) -> (f32, f32) {
         ((-sample).fract(), ((-sample).floor() - 1.0) / 255.0)
+    }
+
+    #[test]
+    fn creature_response_wraps_yaw_and_clears_contacts_on_teleport() {
+        let mut g = CreatureGait::new(Vec2::ZERO, 0.);
+        for i in 0..100 {
+            g.tick(Vec2::Y*i as f32*0.04,1.,0.02,GaitKind::Rex,true,if i<50 {3.141} else {-3.141});
+            assert!(g.dynamics().is_finite() && g.response.abs().max_element() <= 1.001);
+        }
+        assert!(g.anchors.iter().any(Option::is_some));
+        g.tick(Vec2::ZERO,1.,0.02,GaitKind::Rex,true,0.);
+        assert_eq!(g.anchors,[None;2]);
+        assert_eq!(g.response,Vec2::ZERO);
     }
 
     #[test]
