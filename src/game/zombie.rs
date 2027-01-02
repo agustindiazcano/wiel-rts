@@ -4760,7 +4760,7 @@ impl ZombieManager {
                     } else { [self.yaw[i], self.walk_phase[i], state] },
                     color: [r, g, b, flash],
                 };
-                let prev_inst = creature_previous(&self.previous_creature[i], clip::now(), inst);
+                let prev_inst = creature_previous(&self.previous_creature[i], clip::now(), inst, matches!(beast, CreatureId::Rex | CreatureId::Raptor));
                 let creature = if self.map_id == MapId::XenomorphPrime && beast == CreatureId::HiveQueen {
                     CreatureId::XenoPrimeQueen
                 } else {
@@ -4784,7 +4784,7 @@ impl ZombieManager {
                     } else { [self.yaw[i], self.walk_phase[i], state] },
                     color: [r, g, b, flash],
                 };
-                let prev_inst = creature_previous(&self.previous_creature[i], clip::now(), inst);
+                let prev_inst = creature_previous(&self.previous_creature[i], clip::now(), inst, true);
                 let xeno_id = if kind == ZombieKind::Spitter {
                     CreatureId::XenoSpitter
                 } else if self.map_id == MapId::XenomorphPrime {
@@ -4800,7 +4800,7 @@ impl ZombieManager {
                     anim_params: [self.yaw[i], self.walk_phase[i], state],
                     color: [r, g, b, flash],
                 };
-                let prev_inst = creature_previous(&self.previous_creature[i], clip::now(), inst);
+                let prev_inst = creature_previous(&self.previous_creature[i], clip::now(), inst, false);
                 renderer.submit_creature_moving(CreatureId::Infected, inst, prev_inst, cull_center, cull_radius);
             }
         }
@@ -4809,7 +4809,7 @@ impl ZombieManager {
 
 /// Previous rendered pose, not an estimate from velocity. All GPU rigs use different phase
 /// rates and action poses; the exact sample also preserves turns and vertical motion.
-fn creature_previous(history: &Cell<Option<(f32, CreatureInstance)>>, time: f32, current: CreatureInstance) -> CreatureInstance {
+fn creature_previous(history: &Cell<Option<(f32, CreatureInstance)>>, time: f32, current: CreatureInstance, supports_packed_gait: bool) -> CreatureInstance {
     let Some((then, previous)) = history.replace(Some((time, current))) else { return current };
     let dt = time - then;
     let position = |i: CreatureInstance| Vec3::from_slice(&i.pos_scale[..3]);
@@ -4819,8 +4819,13 @@ fn creature_previous(history: &Cell<Option<(f32, CreatureInstance)>>, time: f32,
         let z = i.anim_params[2];
         if z < 0.0 { (-z / 8.0).floor() } else { (z / 2.0).floor() }
     };
+    // In the packed locomotion branch z is visual dynamics, not topology.
+    // Match the supported rig shader's phase predicate before interpreting z.
+    let gait = |i: CreatureInstance| supports_packed_gait && i.anim_params[1] <= -1.0;
+    let topology_changed = gait(current) != gait(previous)
+        || (!gait(current) && flags(current) != flags(previous));
     if dt <= 0.0 || dt >= 0.25 || position(current).distance_squared(position(previous)) > 9.0
-        || current.pos_scale[3].signum() != previous.pos_scale[3].signum() || flags(current) != flags(previous) {
+        || current.pos_scale[3].signum() != previous.pos_scale[3].signum() || topology_changed {
         return current;
     }
     previous
@@ -4852,15 +4857,41 @@ mod tests {
         let history = Cell::new(None);
         let a = CreatureInstance { pos_scale: [0.0, 1.0, 2.0, 1.0], anim_params: [0.1, 2.4, -0.6], color: [1, 2, 3, 4] };
         let b = CreatureInstance { pos_scale: [0.2, 1.4, 2.1, 1.0], anim_params: [1.2, 2.7, -1.4], ..a };
-        assert_eq!(creature_previous(&history, 1.0, a).anim_params, a.anim_params);
-        let previous = creature_previous(&history, 1.016, b);
+        assert_eq!(creature_previous(&history, 1.0, a, false).anim_params, a.anim_params);
+        let previous = creature_previous(&history, 1.016, b, false);
         assert_eq!(previous.anim_params, a.anim_params);
         assert_eq!(previous.pos_scale, a.pos_scale);
-        assert_eq!(creature_previous(&history, 2.0, b).anim_params, b.anim_params);
+        assert_eq!(creature_previous(&history, 2.0, b, false).anim_params, b.anim_params);
         let teleported = CreatureInstance { pos_scale: [20.0, 0.0, 0.0, 1.0], ..b };
-        assert_eq!(creature_previous(&history, 2.016, teleported).pos_scale, teleported.pos_scale);
+        assert_eq!(creature_previous(&history, 2.016, teleported, false).pos_scale, teleported.pos_scale);
         let changed = CreatureInstance { anim_params: [1.2, 2.8, 16.0], ..teleported };
-        assert_eq!(creature_previous(&history, 2.032, changed).anim_params, changed.anim_params);
+        assert_eq!(creature_previous(&history, 2.032, changed, false).anim_params, changed.anim_params);
+    }
+
+    #[test]
+    fn creature_history_preserves_packed_dynamics_and_resets_branch_transitions() {
+        let history = Cell::new(None);
+        let a = CreatureInstance { pos_scale: [0.0, 1.0, 2.0, 1.0],
+            anim_params: [0.1, -12.25, f32::from_bits(0x47df7777)], color: [1, 2, 3, 4] };
+        let b = CreatureInstance { pos_scale: [0.2, 1.4, 2.1, 1.0],
+            anim_params: [1.2, -12.50, f32::from_bits(0x481f7777)], ..a };
+        // Changing the packed cue changes the numeric topology flag in the old
+        // implementation. Retain the exact rendered sample for eligible rigs.
+        creature_previous(&history, 1.0, a, true);
+        let previous = creature_previous(&history, 1.016, b, true);
+        assert_eq!(previous.anim_params, a.anim_params);
+        assert_eq!(previous.pos_scale, a.pos_scale);
+
+        let action = CreatureInstance { anim_params: [1.2, 2.8, -0.6], ..b };
+        assert_eq!(creature_previous(&history, 1.032, action, true).anim_params, action.anim_params);
+        assert_eq!(creature_previous(&history, 1.048, b, true).anim_params, b.anim_params);
+        let quad = CreatureInstance { pos_scale: [0.2, 1.4, 2.1, -1.0], ..b };
+        assert_eq!(creature_previous(&history, 1.064, quad, true).pos_scale, quad.pos_scale);
+
+        // Unsupported rigs still use legacy flags even when phase is negative.
+        let legacy_history = Cell::new(None);
+        creature_previous(&legacy_history, 1.0, a, false);
+        assert_eq!(creature_previous(&legacy_history, 1.016, b, false).anim_params, b.anim_params);
     }
 
     #[test]
