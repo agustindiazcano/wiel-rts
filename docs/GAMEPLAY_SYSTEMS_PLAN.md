@@ -44,7 +44,7 @@ Expand `PHYSICS LAB` (`src/game/models/lab.rs`, `src/game/world/lab.rs`, `src/ga
   - **BVH4 `active_mask`**: clearing 1 bit (`active_mask[panel_id] = 0`) in $O(1)$ immediately opens lines of fire (`ballistics.rs`), sight (`senses.rs`), and physics collisions without rebuilding the BVH4.
   - **Dynamic cover (`cover.rs`)**: half-destroyed walls downgrade from high cover to **low crouch cover**; fully destroyed walls evict cover spots so AI relocates.
   - **Dynamic navigation (`nav.rs`, `nav/floors.rs`)**: clearing destroyed wall cells lets squads, hordes, and bulldozers breach through holes; collapsing stairs/floors invalidates upper-floor links and drops units standing above.
-- **Map policy**: Full structural destruction in `PHYSICS LAB`, `TOWN`, `SIEGE`, `RED MESA` constructions, and `OMAHA BEACH` bunkers; street-level/low-wall/glass/prop destruction in `BIG CITY` (preserving high-rise streaming towers).
+- **Map policy (updated — universal rule)**: See [WORLD_DESTRUCTION_PHYSICS_AND_STREAMING_RULES.md](WORLD_DESTRUCTION_PHYSICS_AND_STREAMING_RULES.md). **All buildings across all maps** (including `TOWN`, `SNOW TOWN`, `SIEGE`, `RED MESA`, `OMAHA BEACH`, `BIG CITY`, and custom/Blueprint maps) must be destructible with playable interiors and structural collapse (using floor-band / staged collapse for `BIG CITY` high-rises), paired with indoor/outdoor portal culling and tank/heavy-vehicle kinetic wall breaching.
 
 ---
 
