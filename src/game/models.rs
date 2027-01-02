@@ -200,7 +200,7 @@ fn raw(id: usize) -> MeshData {
         i if i == MeshId::Bomber as usize => tag_material(city::bomber(), MAT_PAINT),
         i if i == MeshId::MachineSpire as usize => tag_material(city::machine_spire(), MAT_GUNMETAL),
         i if i == MeshId::StormCloud as usize => tag_material(city::storm_cloud(), MAT_PLAIN),
-        i if i == MeshId::Raptor as usize => tag_material(beasts::raptor(), MAT_SKIN),
+        i if i == MeshId::Raptor as usize => creatures::selected_raptor(),
         i if i == MeshId::Rex as usize => creatures::rex(),
         i if i == MeshId::Squid as usize => tag_material(beasts::squid(), MAT_SKIN),
         i if i == MeshId::Android as usize => tag_material(beasts::android(), MAT_GUNMETAL),

@@ -31,6 +31,40 @@ pub fn rex() -> MeshData {
     m
 }
 
+/// Original authored Raptor; the feature can be omitted to recover old geometry.
+/// The shared rig remains V6; this is not a V5 animation selector.
+#[cfg(feature = "authored-raptor")]
+pub fn raptor() -> MeshData {
+    use wiel_engine::mesh::flat::tag_material;
+    use wiel_engine::types::MAT_SKIN;
+    static RAPTOR: OnceLock<MeshData> = OnceLock::new();
+    RAPTOR.get_or_init(|| {
+        let mut m = blender::load(&[include_bytes!("../../../assets/models/creatures/raptor.glb")], &["Raptor"]).remove(0);
+        // A small warm iris only. All other skin remains matte under the existing shader.
+        for v in &mut m.vertices {
+            let [x,y,z] = v.position;
+            if v.normal[3] == 1 && (x.abs()-0.104).hypot(y-1.455).hypot(z-1.035) <= 0.0201
+                && v.color[0] > 115 && v.color[1] > 45 && v.color[2] < 60 {
+                v.color[3] = MAT_GLOW;
+            } else {
+                v.color[3] = MAT_SKIN;
+            }
+        }
+        let foot = tag_material(super::beasts::raptor_feet(), MAT_SKIN);
+        let base = u16::try_from(m.vertices.len()).expect("Raptor vertex budget");
+        m.vertices.extend(foot.vertices);
+        m.indices.extend(foot.indices.into_iter().map(|i| i + base));
+        m
+    }).clone()
+}
+
+pub fn selected_raptor() -> MeshData {
+    #[cfg(feature = "authored-raptor")]
+    { raptor() }
+    #[cfg(not(feature = "authored-raptor"))]
+    { wiel_engine::mesh::flat::tag_material(super::beasts::raptor(), wiel_engine::types::MAT_SKIN) }
+}
+
 /// The alien from near (`false`) or from far away.
 pub fn alien(far: bool) -> MeshData {
     all()[1 + far as usize].clone()
@@ -40,6 +74,92 @@ pub fn alien(far: bool) -> MeshData {
 mod tests {
     use super::*;
     use glam::Vec3;
+
+    /// Ordered, byte-equivalent vertex records: no dependency or layout padding.
+    fn record(v: &wiel_engine::types::Vertex) -> ([u32;3], [i8;4], [u8;4]) {
+        (v.position.map(f32::to_bits), v.normal, v.color)
+    }
+
+    #[test]
+    fn raptor_legacy_foot_records() {
+        use wiel_engine::mesh::flat::tag_material;
+        use wiel_engine::types::MAT_SKIN;
+        let old = tag_material(super::super::beasts::raptor(), MAT_SKIN);
+        let foot = tag_material(super::super::beasts::raptor_feet(), MAT_SKIN);
+        let triangles = |m: &MeshData| -> Vec<_> {
+            m.indices.chunks_exact(3).map(|i| [
+                record(&m.vertices[i[0] as usize]),record(&m.vertices[i[1] as usize]),record(&m.vertices[i[2] as usize])
+            ]).collect()
+        };
+        let original = triangles(&old);
+        let feet = triangles(&foot);
+        assert!(!feet.is_empty());
+        for t in &feet {
+            assert_eq!(original.iter().filter(|q| *q == t).count(), feet.iter().filter(|q| *q == t).count());
+        }
+        #[cfg(feature = "authored-raptor")]
+        {
+            let actual = triangles(&raptor());
+            assert_eq!(&actual[actual.len()-feet.len()..], &feet);
+        }
+        // A stable field-wise FNV-1a witness for the exact old full mesh, including
+        // vertex order and index order. Compare this receipt against V5 independent
+        // baseline before publication.
+        let mut h = 0xcbf29ce484222325u64;
+        let mut put = |bytes: &[u8]| for &b in bytes { h = (h ^ b as u64).wrapping_mul(0x100000001b3); };
+        for v in &old.vertices {
+            for p in v.position { put(&p.to_bits().to_le_bytes()); }
+            put(&v.normal.map(|n| n as u8));
+            put(&v.color);
+        }
+        for i in &old.indices { put(&i.to_le_bytes()); }
+        println!("V5 Raptor field hash {h:016x}, old triangles {}, exact foot triangles {}",old.indices.len()/3,feet.len());
+    }
+
+    #[cfg(feature = "authored-raptor")]
+    #[test]
+    fn authored_raptor_visual_contract() {
+        let mesh = raptor();
+        assert!(mesh.indices.len()/3 <= 8000, "{}",mesh.indices.len()/3);
+        let mut counts = [0usize;7];
+        let mut bounds = [(Vec3::MAX,Vec3::MIN);7];
+        let mut glow = 0;
+        for v in &mesh.vertices {
+            let part=v.normal[3] as usize;
+            assert!(part < 7);
+            let q=Vec3::from_array(v.position);
+            assert!(q.is_finite());
+            bounds[part].0=bounds[part].0.min(q);
+            bounds[part].1=bounds[part].1.max(q);
+            counts[part]+=1;
+            if v.color[3]==MAT_GLOW {
+                assert_eq!(part,1);
+                assert!((q.x.abs()-0.104).hypot(q.y-1.455).hypot(q.z-1.035)<=0.0201);
+                glow+=1;
+            }
+        }
+        assert!(counts.iter().all(|&n| n>0));
+        assert!(glow>0 && glow<100);
+        // All neck/skull points behind the cervical overlap are handled by the
+        // existing rigid head transform; V6's shared map starts before the skull.
+        assert!(bounds[1].0.z>=0.75, "{:?}",bounds[1]);
+        assert!(bounds[0].1.z>=0.98 && bounds[1].0.z<=0.85);
+        let joints = [(0,[0.0,1.30,0.80]),(1,[0.0,1.38,0.91]),(2,[-0.23,0.20,-0.14]),(3,[0.23,0.20,-0.14]),(4,[0.0,1.00,-1.25]),(5,[0.0,1.00,-1.25]),(6,[0.1612,1.04,0.5168])];
+        for (part,p) in joints {
+            let q=Vec3::from_array(p);
+            assert!(bounds[part].0.cmple(q).all() && bounds[part].1.cmpge(q).all(),"part {part} misses {q}");
+        }
+        let authored_end = mesh.indices.len() - super::super::beasts::raptor_feet().indices.len();
+        for (i,t) in mesh.indices.chunks_exact(3).enumerate() {
+            let a=&mesh.vertices[t[0] as usize]; let b=&mesh.vertices[t[1] as usize]; let c=&mesh.vertices[t[2] as usize];
+            assert_eq!(a.normal[3],b.normal[3]); assert_eq!(a.normal[3],c.normal[3]);
+            let cross=(Vec3::from_array(b.position)-Vec3::from_array(a.position)).cross(Vec3::from_array(c.position)-Vec3::from_array(a.position));
+            assert!(cross.is_finite());
+            // Exact retained legacy foot primitives are intentionally untouched.
+            if i*3 < authored_end { assert!(cross.length_squared()>1e-18); }
+        }
+        println!("Raptor triangles {}, vertices {}, iris {}, per-part bounds {:?}",mesh.indices.len()/3,mesh.vertices.len(),glow,bounds);
+    }
 
     /// Each part surrounds the joint that its shader turns it around.
     #[test]

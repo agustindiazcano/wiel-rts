@@ -13,7 +13,7 @@ license-file = "LICENSE"
 publish = false
 
 [features]
-default = ["cpu-assist", "c-kernels"]
+default = ["cpu-assist", "c-kernels", "authored-raptor"]
 # Include the menu option. The runtime setting starts at OFF.
 cpu-assist = []
 # C17 kernels in `wiel_engine::physics`: the physics of the labs starts on them.
@@ -23,6 +23,8 @@ c-kernels = ["wiel_engine/physics-c-kernels"]
 alloc-meter = []
 # Reuse the test RNG for reproducible sandbox runs (WIEL_SEED defaults to zero).
 bench-seed = []
+# Original authored Raptor visual mesh; omit with --no-default-features for the old geometry.
+authored-raptor = []
 # Requires the local Wiel Engine patch until the water optics API is released.
 local-water-optics = []
 

@@ -1,7 +1,7 @@
 """The tyrannosaurus and the alien of the hives. The first follows skeletons and restorations of the real
 animal; the second is ours: the body of an ant that stands up, with a head of its own.
 
-    blender -b --factory-startup -P tools/blender-lab/creatures.py -- assets/models/creatures [rex alien]
+    blender -b --factory-startup -P tools/blender-lab/creatures.py -- assets/models/creatures [rex alien raptor]
 
 A node `Name.partN` gives its vertices the part N: `anim_beast.wgsl` and `anim_xeno.wgsl` move them, and
 the joints written here are also there."""
@@ -199,6 +199,96 @@ def rex():
         add("Rex", 121, spike(t, e, 0.009, (0, 0, 0.007), 6, 3), plain(c3(0x1D1813)), "resin", both_=121)
 
 
+# ---------------------------------------------------------------------------------------------- Dromaeosaur
+def raptor():
+    # Rig attachment centers are the existing game coordinates, not a new skeleton.
+    # Blender builds without the optional OpenVDB Python binding use a
+    # deterministic, dependency-free tetrahedral isosurface only for this model.
+    try:
+        import openvdb
+    except ModuleNotFoundError as e:
+        if e.name != "openvdb":
+            raise
+        from raptor_tetra import tetra_mesh
+        surface = tetra_mesh
+    else:
+        surface = mesh
+    N = "Raptor"
+    HIDE, DARK, BELLY, QUILL = c3(0x8F805B), c3(0x3C3126), c3(0xC4B28C), c3(0x594B38)
+    def hide(p, n):
+        up = np.clip(n[:, 1] * .8 + .5, 0, 1)
+        c = BELLY + (HIDE - BELLY) * up[:, None]
+        wave = np.sin(p[:, 2] * 17 + noise3(p, 4, 2) * 2.7)
+        bands = np.clip(wave * 1.7 - .35, 0, 1) * np.clip(up * 2.2 - .8, 0, 1)
+        return (c + (DARK - c) * (.66 * bands)[:, None]) * (1 + noise3(p, 32, 2)[:, None] * .16)
+
+    trunk = blend(.065, ball((0, 1.06, .01), (.247, .280, .48)),
+        ball((0, 1.06, .34), (.215, .257, .39)),
+        ball((0, 1.085, .55), (.156, .189, .22)),
+        chain([(0,1.16,.62,.142),(0,1.30,.80,.105),(0,1.38,.91,.086),(0,1.38,.96,.078)], .045))
+    # Fine surface modulation is much smaller than the intentional joint overlap.
+    add(N, 0, surface(lambda p: trunk(p) + fold(p * A(1,.65,1.6), 19) * .003,
+        (-.33,.72,-.55), (.33,1.55,1.06), .010, 1750), hide, "skin")
+
+    # Long, narrow snout with a robust posterior cranium; closed lower jaw is
+    # separated by a dark narrow lip groove rather than an exposed row of teeth.
+    skull = blend(.025, ball((0,1.38,.86),(.095,.092,.097)),
+        ball((0,1.435,1.02),(.113,.103,.162)),
+        ball((0,1.405,1.195),(.078,.066,.146)),
+        ball((0,1.39,1.30),(.047,.044,.045)))
+    skull = carve(.009, skull,
+        both(ball((.105,1.455,1.035),(.029,.031,.036))),
+        both(ball((.053,1.417,1.276),(.012,.007,.015))))
+    jaw = blend(.018, ball((0,1.342,1.025),(.091,.045,.13)),
+        ball((0,1.337,1.165),(.063,.030,.138)),
+        ball((0,1.355,1.28),(.040,.024,.049)))
+    def lip(z):
+        return 1.365 - .012 * np.clip((z-1.08)/.24,0,1)
+    def head(p):
+        g = lip(p[:,2]) - p[:,1]
+        return np.maximum(skull(p), np.where(p[:,2]>1.09,g,-9))
+    def jaw_soft(p):
+        return np.maximum(jaw(p), np.where(p[:,2]>1.09,p[:,1]-lip(p[:,2])+.003,-9))
+    add(N, 1, surface(head, (-.15,1.28,.75), (.15,1.56,1.36), .0055, 1150), hide, "skin")
+    add(N, 1, surface(jaw_soft, (-.13,1.28,.87), (.13,1.41,1.35), .0055, 460), hide, "skin")
+    eye = bmesh.new()
+    bmesh.ops.create_uvsphere(eye, u_segments=12, v_segments=8, radius=.020,
+        matrix=Matrix.Translation(V((.104,1.455,1.035))) @ rot("y",72))
+    def eye_paint(p,n):
+        d = A(math.sin(math.radians(72)),0,math.cos(math.radians(72)))
+        side = A(-d[2],0,d[0])
+        iris = n @ d > .64
+        pupil = np.abs(n @ side) < .19
+        return np.where(iris[:,None], np.where(pupil[:,None],c3(0x14100B),c3(0xE6AA37)),c3(0x241B10))
+    add(N,1,eye,eye_paint,"resin",both_=1,ao=.35)
+
+    # Upper leg is a closed smooth sculpt around the exact legacy hip/knee/ankle.
+    # The Rust assembly appends the unmodified original lower-foot triangle records.
+    leg = blend(.035, ball((.20,.89,.065),(.128,.190,.153)),
+        chain([(.20,.98,0,.120),(.226,.79,.13,.106),(.25,.58,.22,.078),
+               (.245,.43,.085,.065),(.23,.20,-.14,.049)],.030))
+    add(N,3,surface(lambda p: leg(p)+fold(p*A(1,1.4,1),21)*.0025,
+        (.055,.145,-.20),(.37,1.12,.32),.008,850),hide,"skin",both_=2)
+
+    # Both tail shells enclose the exact shared distal pivot at z=-1.25.
+    tail0 = chain([(0,1.02,-.36,.181),(0,1.013,-.76,.143),(0,1.0,-1.25,.108)], .026,(.92,1,1))
+    tail1 = chain([(0,1.0,-1.25,.107),(0,.98,-1.75,.071),(0,.96,-2.25,.008)], .020,(.92,1,1))
+    add(N,4,surface(tail0,(-.22,.79,-1.38),(.22,1.25,-.15),.011,480),hide,"skin")
+    add(N,5,surface(tail1,(-.14,.85,-2.28),(.14,1.14,-1.12),.008,440),hide,"skin")
+
+    # Folded three-digit forelimbs; tapered feather vanes on the outer forearm.
+    arm = blend(.017, chain([(.1612,1.04,.5168,.048),(.2112,.84,.6168,.033),
+          (.2112,.82,.71,.026),(.2112,.80,.7868,.015)],.015),
+          *[limb((.2112,.80,.76),(x,.785,.803),.011,.007) for x in (.195,.211,.227)])
+    add(N,6,surface(arm,(.10,.75,.46),(.28,1.10,.83),.006,390),hide,"skin",both_=6)
+    # Closed curved tapered vanes, individually anchored into the forearm.
+    for i in range(5):
+        z=.638+i*.022
+        a=(.225,.846-i*.006,z)
+        b=(.254,.771-i*.003,z-.047)
+        add(N,6,spike(a,b,.011,(.007,-.006,-.006),4,2),plain(QUILL),"skin",both_=6,ao=.6)
+
+
 # ---------------------------------------------------------------------------------------------- Alien of the hives
 def alien():
     HI, MID, LOW = np.float32((0.95, 0.95, 0.97)), np.float32((0.62, 0.63, 0.66)), np.float32((0.26, 0.27, 0.29))
@@ -325,7 +415,7 @@ def alien():
         add(N, 6, spike((0, y + r * 0.8, z), (0, y + r * 0.8 + 0.055, z - 0.075), 0.014, (0, 0.010, 0), 5, 2), shell, "chitin")
 
 
-for name, build in (("rex", rex), ("alien", alien)):
+for name, build in (("rex", rex), ("alien", alien), ("raptor", raptor)):
     if not only or name in only:
         pieces.clear()
         build()

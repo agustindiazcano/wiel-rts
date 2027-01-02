@@ -6,7 +6,6 @@ import math
 
 import bmesh
 import numpy as np
-import openvdb
 from mathutils import Vector
 from mathutils.kdtree import KDTree
 
@@ -133,6 +132,7 @@ def cells(p, scale, seed=3):
 
 def mesh(shape, lo, hi, step, faces=None):
     """Turns a shape into triangles, with at most `faces` of them."""
+    import openvdb  # only generators using this backend require the optional binding
     K = 4  # first a coarse look, then only the points close to the surface
     size = [(int(math.ceil((b - a) / step)) // K + 1) * K for a, b in zip(lo, hi)]
     axes = [a + np.arange(n, dtype=np.float32) * step for a, n in zip(lo, size)]
