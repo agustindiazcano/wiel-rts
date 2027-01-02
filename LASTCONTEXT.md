@@ -3,6 +3,18 @@
 > **Last updated**: 2027-01-02
 > **Archived history**: Full log through 2026-12-31 (1,223 lines) archived in [docs/LASTCONTEXT_2026-12-31.md](docs/LASTCONTEXT_2026-12-31.md).
 
+## Display/resolution options, JSON catalog search & universal swimming Phase 1 (2027-01-02)
+
+Completed three parallel roadmap milestones (coordinating two subagents on disjoint files) and verified with `cargo check --all-targets` (both local patch with `local-water-optics` and published `v0.1.33` pin), 18/18 focused unit tests, and `--profile iter` build (`target/iter/wiel_rts.exe`):
+
+- **Display, Resolution & Advanced Graphics (`ADVANCED_GRAPHICS_AND_DISPLAY_PLAN.md` Phase 1 + audit POM steps/gamma)**:
+  - Engine (`../engine-test`): added `Quality::pom_steps` (`0/8/12/16/24` in `fs_photoreal.wgsl`), `Quality::gamma` (`post.rs`/`post.wgsl`), and `Renderer::set_present_mode` / `set_vsync_mode` (`renderer.rs`).
+  - Game (`src/game/graphics.rs`, `src/main.rs`): added `DISPLAY MODE` (`Windowed`/`Borderless`/`Fullscreen`), `RESOLUTION` (`Native` through `3840x2160`), `VSYNC`, `FPS LIMIT`, `POM RAY STEPS`, and `DISPLAY GAMMA` persisted in `graphics.txt` as machine/display settings (keeping `TOASTER` untouched).
+- **Semantic JSON Catalog Search (`WILDLIFE_AND_SEARCH_PLAN.md` Phase 1)**:
+  - Added `src/game/catalog_search.rs` indexing all `KINDS`, `palette`, and `crafted` models with English/Spanish keywords and tags; upgraded `editor/panel.rs::lay_found` to cross-tab semantic search; added `GET /search` and `GET /catalog` to `agent_link.rs`; added `agent search <query>` and `agent catalog` to `console.rs`.
+- **Universal Swimming & Diving (`SWIMMING_AND_DIVING_PLAN.md` Phase 1)**:
+  - Added `World::water_sample`, `World::submersion`, and `World::resolve_circle_swimmable` in `world.rs`; generalized `Player::swim` in `player.rs` across `Carrier` (including jumping/stepping off the flight deck into the sea), `BigCity`, `EmptyCity`, `Normandy`, `Fortress`, `WaterLab`, `Chimera`, `Amoeba`, and `Custom`; unified underwater `lighting::water_fog` in `mod.rs`.
+
 ## Low-cost visual wins, full-spectrum water colors & POM terrains (2027-01-02)
 
 Completed the ~0–0.2 ms visual audit wins, Phase 1 full-spectrum water colors, and Phase 1 POM terrain + native BC5 upload across `../engine-test` and `wiel-rts` while preserving all local water changes (live clarity/reflection/refraction/wave controls, neon orbs, soft shores, impacts, wet shore, and wakes):
