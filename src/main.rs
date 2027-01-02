@@ -449,6 +449,7 @@ fn map_from_args() -> Option<crate::game::ids::MapId> {
         "snowtown" | "snow" => Some(MapId::SnowTown),
         "amoeba" | "strain" => Some(MapId::Amoeba),
         "devonian" => Some(MapId::Devonian),
+        "airfield" | "range" => Some(MapId::AirfieldRange),
         "siege" | "hospital" => Some(MapId::Siege),
         "hollow" => Some(MapId::Hollow),
         "vault" => Some(MapId::Vault),

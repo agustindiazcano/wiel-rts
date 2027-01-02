@@ -5,7 +5,13 @@ mod assets;
 mod beasts;
 pub mod bigcity;
 pub mod city_meshes;
+pub mod chinook;
 pub mod civic;
+pub mod crew;
+pub mod planes;
+pub mod spacecraft;
+pub mod tractor;
+pub mod warships;
 mod carbine;
 mod firearms;
 pub mod arsenal;
@@ -230,6 +236,7 @@ fn raw(id: usize) -> MeshData {
         i if i == MeshId::Helicopter as usize => vehicles::helicopter(),
         i if i == MeshId::Rotor as usize => vehicles::rotor(),
         i if i == MeshId::AssaultBoat as usize => vehicles::boat(),
+        i if i == MeshId::JetSki as usize => vehicles::jet_ski(),
         i if i == MeshId::TowerGlass as usize => tag_material(city::tower_glass(), MAT_CONCRETE),
         i if i == MeshId::Bus as usize => tag_material(city::bus(), MAT_PAINT),
         i if i == MeshId::FireTruck as usize => tag_material(city::fire_truck(), MAT_PAINT),
@@ -720,6 +727,21 @@ fn raw(id: usize) -> MeshData {
         i if i == MeshId::DevonianCrinoid as usize => devonian::crinoid(),
         i if i == MeshId::DevonianCoral as usize => devonian::coral(),
         i if i == MeshId::DevonianSponge as usize => devonian::sponge(),
+        i if i == MeshId::TerrainAirfield as usize => terrain::airfield(),
+        i if i == MeshId::ChinookHull as usize => chinook::chinook_hull(),
+        i if i == MeshId::ChinookRotor as usize => chinook::chinook_rotor(),
+        i if i == MeshId::ChinookRamp as usize => chinook::chinook_ramp(),
+        i if i == MeshId::DoorMinigun as usize => chinook::door_minigun(),
+        i if i == MeshId::TractorHull as usize => tractor::tractor_hull(),
+        i if i == MeshId::LightPlane2 as usize => planes::light_plane_2(),
+        i if i == MeshId::UtilityPlane8 as usize => planes::utility_plane_8(),
+        i if i == MeshId::Ac130Gunship as usize => planes::ac130_gunship(),
+        i if i == MeshId::MilitaryDrone as usize => planes::military_drone(),
+        i if i == MeshId::SpaceFighter as usize => spacecraft::space_fighter(),
+        i if i == MeshId::SpaceShuttle as usize => spacecraft::space_shuttle(),
+        i if i == MeshId::CorvetteHull as usize => warships::corvette_hull(),
+        i if i == MeshId::DestroyerHull as usize => warships::destroyer_hull(),
+        i if i == MeshId::NavalTurret as usize => warships::naval_turret(),
         _ => catalog::build(id).unwrap_or_else(|| unreachable!("mesh id {id} has no builder")),
     }
 }
@@ -730,7 +752,7 @@ fn traits(id: usize) -> MeshTraits {
     if id == LocalWater as usize {
         return MeshTraits { kind: MeshKind::Full, water: true, casts_shadow: false, organic: false, shadow_mesh: None };
     }
-    let kind = if any(&[Terrain, TerrainAlien, TerrainXenoPrime, TerrainWaste, TerrainRefinery, TerrainJungle, TerrainIce, FortressIsle, TerrainNormandy, TerrainLab, LabYard, LabFloor, TerrainLeo, TerrainProving, TerrainEffects, TerrainSnowTown, TerrainAmoeba, TerrainWaterLab, TerrainChimera, TerrainDevonian]) {
+    let kind = if any(&[Terrain, TerrainAlien, TerrainXenoPrime, TerrainWaste, TerrainRefinery, TerrainJungle, TerrainIce, FortressIsle, TerrainNormandy, TerrainLab, LabYard, LabFloor, TerrainLeo, TerrainProving, TerrainEffects, TerrainSnowTown, TerrainAmoeba, TerrainWaterLab, TerrainChimera, TerrainDevonian, TerrainAirfield]) {
         MeshKind::Terrain
     } else if any(&[ZombieLod, XenomorphLod, XenoSpitterLod, XenoPrimeWarriorLod, Raptor, Rex, Squid, Android, Juggernaut, Sentinel, Walker, Scarab, Mantis, HiveQueen, SandWorm, Tyrant, BuilderDroid, Amalgam, Sower, Harpy, Lurker, BroodSac, ChimeraHeart]) {
         MeshKind::Creature

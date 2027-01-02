@@ -24,6 +24,9 @@ pub const BOAT_SEATS: [Vec3; 8] = [
 ];
 pub const BOAT_HELM: Vec3 = Vec3::new(0.0, 0.60, -0.75);
 
+pub const JETSKI_SEATS: [Vec3; 1] = [Vec3::new(0.0, 0.56, -0.56)];
+pub const JETSKI_HELM: Vec3 = Vec3::new(0.0, 0.58, -0.06);
+
 /// Outer benches of the light helicopter: the passengers sit facing out.
 pub const LITTLE_SEATS: [Vec3; 4] = [Vec3::new(-1.10, 0.76, 0.75), Vec3::new(1.10, 0.76, 0.75), Vec3::new(-1.10, 0.76, -0.20), Vec3::new(1.10, 0.76, -0.20)];
 pub const LITTLE_EYE: Vec3 = Vec3::new(0.0, 1.72, 2.3);
@@ -393,5 +396,102 @@ pub fn boat() -> MeshData {
     b.mat(MAT_GLOW);
     b.bx(v3(0.62, 2.93, -4.40), v3(0.10, 0.08, 0.10), [1.0, 0.06, 0.04]);
     b.bx(v3(-0.62, 2.93, -4.40), v3(0.10, 0.08, 0.10), [0.10, 1.0, 0.25]);
+    b.finish()
+}
+
+/// Compact sculpted personal watercraft, 2.9 m long x 1.1 m wide: V-hull, deck, handlebars,
+/// stepped saddle seat, jet propulsion nozzle, and vibrant racing livery.
+pub fn jet_ski() -> MeshData {
+    let mut b = MeshBuilder::new(MAT_PAINT);
+    let hull_lower = srgb(0.08, 0.11, 0.14);
+    let livery = srgb(0.05, 0.72, 0.88);
+    let accent = srgb(0.96, 0.42, 0.08);
+    let deck_white = srgb(0.90, 0.92, 0.94);
+    let seat_black = srgb(0.10, 0.11, 0.12);
+    let metal = srgb(0.24, 0.26, 0.28);
+    let visor = srgb(0.08, 0.14, 0.20);
+
+    // Sculpted lower V-hull & planing chines (z = -1.42 .. +1.45, waterline at y = 0.0)
+    b.loft(
+        &[
+            rz(0.0, 0.10, -1.42, 0.44, 0.16, hull_lower).p(2.8),
+            rz(0.0, 0.06, -0.75, 0.54, 0.20, hull_lower).p(2.6),
+            rz(0.0, 0.08, 0.15, 0.55, 0.22, hull_lower).p(2.4),
+            rz(0.0, 0.16, 0.90, 0.42, 0.20, hull_lower).p(2.0),
+            rz(0.0, 0.28, 1.32, 0.20, 0.14, hull_lower),
+            rz(0.0, 0.34, 1.45, 0.05, 0.05, accent),
+        ],
+        18,
+        true,
+        true,
+    );
+
+    // Upper body cowling with vibrant racing livery & bumper rub rail
+    b.loft(
+        &[
+            rz(0.0, 0.28, -1.36, 0.46, 0.14, livery).p(3.0),
+            rz(0.0, 0.32, -0.55, 0.54, 0.18, livery).p(2.8),
+            rz(0.0, 0.38, 0.35, 0.52, 0.20, deck_white).p(2.6),
+            rz(0.0, 0.44, 0.92, 0.38, 0.17, livery).p(2.2),
+            rz(0.0, 0.38, 1.34, 0.16, 0.10, accent),
+        ],
+        18,
+        true,
+        true,
+    );
+
+    // Side accent stripes & rubber rub-rail along gunwales
+    b.mat(MAT_PLAIN);
+    for s in [-1.0f32, 1.0] {
+        b.tube(
+            &[
+                v3(s * 0.46, 0.22, -1.36),
+                v3(s * 0.55, 0.22, -0.50),
+                v3(s * 0.54, 0.25, 0.30),
+                v3(s * 0.40, 0.30, 0.95),
+                v3(s * 0.14, 0.33, 1.38),
+            ],
+            0.036,
+            0.032,
+            8,
+            seat_black,
+        );
+        // Non-slip footwell mats
+        b.rbox(v3(s * 0.33, 0.34, -0.45), v3(0.20, 0.03, 1.15), 0.01, seat_black);
+        // Racing side stripe
+        b.rbox_rot(v3(s * 0.48, 0.36, 0.10), v3(0.04, 0.07, 1.05), Quat::from_rotation_y(s * 0.06), 0.01, accent);
+    }
+
+    // Rear boarding platform
+    b.rbox(v3(0.0, 0.28, -1.24), v3(0.84, 0.06, 0.34), 0.02, seat_black);
+
+    // Front hood cowl & tinted sport visor
+    b.mat(MAT_PAINT);
+    b.rbox_rot(v3(0.0, 0.54, 0.68), v3(0.50, 0.22, 0.66), Quat::from_rotation_x(0.24), 0.06, livery);
+    b.rbox_rot(v3(0.0, 0.72, 0.50), v3(0.36, 0.14, 0.30), Quat::from_rotation_x(-0.48), 0.03, visor);
+
+    // Stepped sculpted saddle seat (matches JETSKI_HELM y=0.58 z=-0.06 and JETSKI_SEATS y=0.56 z=-0.56)
+    b.mat(MAT_CLOTH);
+    b.rbox(v3(0.0, 0.54, -0.34), v3(0.34, 0.18, 1.08), 0.07, seat_black);
+    b.rbox(v3(0.0, 0.60, -0.78), v3(0.32, 0.12, 0.28), 0.05, accent);
+
+    // Steering column, handlebars & grips
+    b.mat(MAT_GUNMETAL);
+    b.cyl(v3(0.0, 0.56, 0.46), v3(0.0, 0.84, 0.32), 0.045, 0.038, 8, metal);
+    b.rbox(v3(0.0, 0.84, 0.30), v3(0.18, 0.07, 0.09), 0.02, seat_black);
+    for s in [-1.0f32, 1.0] {
+        b.cyl(v3(s * 0.06, 0.84, 0.30), v3(s * 0.34, 0.82, 0.22), 0.022, 0.020, 8, metal);
+        b.cyl(v3(s * 0.30, 0.82, 0.23), v3(s * 0.42, 0.81, 0.19), 0.027, 0.027, 8, seat_black);
+    }
+
+    // Stern jet-pump nozzle & reverse bucket
+    b.cyl(v3(0.0, 0.10, -1.36), v3(0.0, 0.10, -1.56), 0.11, 0.085, 12, metal);
+    b.cyl(v3(0.0, 0.10, -1.54), v3(0.0, 0.10, -1.58), 0.065, 0.065, 10, seat_black);
+
+    // Compact bow navigation lights & instrument dash glow
+    b.mat(MAT_GLOW);
+    b.bx(v3(-0.22, 0.52, 1.05), v3(0.06, 0.04, 0.08), [0.10, 1.0, 0.25]);
+    b.bx(v3(0.22, 0.52, 1.05), v3(0.06, 0.04, 0.08), [1.0, 0.08, 0.04]);
+    b.bx(v3(0.0, 0.78, 0.38), v3(0.10, 0.04, 0.03), [0.15, 0.85, 1.0]);
     b.finish()
 }

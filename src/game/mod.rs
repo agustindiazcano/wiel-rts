@@ -1,4 +1,5 @@
 pub mod agent_link;
+pub mod airstrike;
 pub mod allies;
 pub mod amoeba;
 pub mod amoeba_hud;
@@ -705,6 +706,7 @@ impl Game {
             MapId::SnowTown => crate::game::models::GroundProfile::SnowTown,
             MapId::Amoeba => crate::game::models::GroundProfile::Amoeba,
             MapId::Devonian => crate::game::models::GroundProfile::Devonian,
+            MapId::AirfieldRange => crate::game::models::GroundProfile::Airfield,
             MapId::XenomorphPrime => crate::game::models::GroundProfile::XenoPrime,
             MapId::Custom => crate::game::models::GroundProfile::Custom,
             _ => crate::game::models::GroundProfile::Rolling,
@@ -744,6 +746,7 @@ impl Game {
             // Up to the big ship from the edge of the air
             MapId::HiveWorld => 3600.0,
             MapId::Amoeba => 2600.0,
+            MapId::AirfieldRange => 2200.0,
             MapId::Chimera => 330.0,
             MapId::XenomorphPrime => 340.0,
             MapId::GraphicsLab => 360.0,
@@ -753,6 +756,7 @@ impl Game {
         self.camera.command_reach = match map {
             MapId::Carrier => 360.0,
             MapId::Fortress | MapId::Normandy | MapId::Custom => 320.0,
+            MapId::AirfieldRange => 950.0,
             _ => 220.0,
         };
         self.menu.map_id = map;
@@ -784,6 +788,12 @@ impl Game {
         }
         if map == MapId::StationTest {
             self.setup_station_test();
+        }
+        if map == MapId::AirfieldRange {
+            self.player.position = Vec2::new(140.0, -165.0);
+            self.player.yaw = -std::f32::consts::FRAC_PI_2;
+            self.gear.owned = [true; gear::GOGGLES.len()];
+            self.camera.target = Vec3::new(140.0, world::airfield::LAND_ELEVATION, -165.0);
         }
         if map == MapId::Chimera {
             self.start_landing();
@@ -2355,6 +2365,13 @@ impl Game {
                 self.effects.spawn_step_dust(self.player.world_pos(), self.player.velocity);
             }
         }
+        let (swim_bubble, swim_ripple) = self.player.take_swim_fx();
+        if let Some(at) = swim_bubble {
+            self.ordnance.mist(at, Vec3::new(0.0, 1.4, 0.0), 0.14, 1.2);
+        }
+        if let Some(at) = swim_ripple {
+            self.ordnance.water_ring(at, 0.42);
+        }
 
         // Resolve player shot (Flamethrower cone OR ballistic raycast)
         if let Some(shot) = shot {
@@ -2431,9 +2448,13 @@ impl Game {
             let step = (self.elapsed * 3.0) as usize;
             if step != ((self.elapsed - dt).max(0.0) * 3.0) as usize {
                 for ally in self.allies.allies.iter().skip(step % 3).step_by(3) {
-                    if ally.is_up() && ally.seat.is_none() && ally.gait > 0.1 {
-                        let feet = Vec3::new(ally.pos.x, terrain_height(ally.pos.x, ally.pos.y) + ally.lift, ally.pos.y);
-                        water_contact::stroke(&self.world, &mut self.ordnance, feet);
+                    if ally.is_up() && ally.seat.is_none() && (ally.gait > 0.1 || ally.stance.is_swimming()) {
+                        let feet = ally.feet();
+                        if ally.stance == player::Stance::SwimDive {
+                            self.ordnance.mist(feet + Vec3::Y * 1.45, Vec3::new(0.0, 1.4, 0.0), 0.12, 1.1);
+                        } else {
+                            water_contact::stroke(&self.world, &mut self.ordnance, feet);
+                        }
                     }
                 }
             }
@@ -2639,7 +2660,18 @@ impl Game {
             self.allies.restock();
         }
         self.storm.on_wave(self.zombies.wave);
+        if let Some(made) = &self.world.made {
+            self.storm.configure_storm(
+                made.plan.dial(custom::dials::Dial::StormSize),
+                made.plan.dial(custom::dials::Dial::CloudLightning),
+            );
+        }
         self.storm.update(dt, false, self.player.position, &mut self.camera);
+        if let Some(atten) = self.storm.poll_thunder(dt) {
+            if atten > 0.05 {
+                self.sound.play(sound::bank::Sfx::Thunder, self.storm.last_strike());
+            }
+        }
 
         if self.world.map_id == MapId::Antarctica && dt > 0.0 {
             self.effects.blow_snow(if self.camera.is_command() { self.camera.target } else { self.player.world_pos() });
@@ -3152,6 +3184,29 @@ impl Game {
             flash_dir,
             muzzle_intensity,
         );
+        #[cfg(feature = "local-water-optics")]
+        {
+            let flash = self.storm.cloud_flash();
+            let fx = self.world.made.as_ref().map_or_else(
+                || lighting::atmosphere_fx(self.world.map_id, flash),
+                |m| m.plan.atmosphere_fx(flash),
+            );
+            renderer.set_atmosphere_fx(fx);
+            let mut portals = [wiel_engine::RoomPortal {
+                center: Vec3::ZERO,
+                right: Vec3::X,
+                up: Vec3::Y,
+                half_size: Vec2::ZERO,
+                open: false,
+            }; 16];
+            let room = self
+                .world
+                .town
+                .as_ref()
+                .and_then(|t| t.indoor_portals(eye, &mut portals))
+                .or_else(|| self.world.city.as_ref().and_then(|c| c.indoor_portals(eye, &mut portals)));
+            renderer.set_indoor_portals(room.map(|(aabb, _)| aabb), room.map_or(&[], |(_, n)| &portals[..n]));
+        }
         enter(Phase::Submit);
         // From above, the warehouse opens like a doll's house when the view is inside it.
         self.world.roof_hidden = self.roofed(target) && self.camera.cinematic.is_none() && !self.camera.is_fps();
@@ -3596,9 +3651,10 @@ impl Game {
         self.vehicles.driving = Some(v);
         self.player_order = None;
         let kind = self.vehicles.list[v].kind;
-        self.player.mount(kind == VehicleKind::Motorcycle);
+        self.player.mount(matches!(kind, VehicleKind::Motorcycle | VehicleKind::JetSki));
         self.camera.distance = match kind {
             VehicleKind::Motorcycle => 6.5,
+            VehicleKind::JetSki => 7.0,
             VehicleKind::Truck | VehicleKind::Bus | VehicleKind::SchoolBus | VehicleKind::Tank | VehicleKind::MediumTank => 15.0,
             VehicleKind::Dozer => 11.0,
             _ if kind.rolls() => 9.5,
@@ -6338,6 +6394,9 @@ mod editor_tests {
         game.player.equip_weapon(WeaponKind::Pistol);
         game.list_marks();
         assert_eq!(game.targeting.count(), 0);
+        game.gear.on = gear::Goggles::Thermal;
+        game.list_marks();
+        assert_eq!(game.targeting.count() as u32, game.zombies.alive_count());
         game.gear.on = gear::Goggles::Combat;
         game.list_marks();
         assert_eq!(game.targeting.count() as u32, game.zombies.alive_count());

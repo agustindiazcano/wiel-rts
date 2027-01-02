@@ -541,6 +541,7 @@ impl DebugConsole {
                 Some("snowtown" | "snow") => game.switch_map(MapId::SnowTown),
                 Some("amoeba" | "strain") => game.switch_map(MapId::Amoeba),
                 Some("devonian") => game.switch_map(MapId::Devonian),
+                Some("airfield" | "range") => game.switch_map(MapId::AirfieldRange),
                 Some("fxlab" | "effects") => game.switch_map(MapId::EffectsLab),
                 Some("gfxlab" | "graphics" | "visual") => game.switch_map(MapId::GraphicsLab),
                 Some("modellab" | "blender") => game.switch_map(MapId::ModelLab),

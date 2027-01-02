@@ -77,6 +77,8 @@ pub enum MapId {
     TextureLab = 35,
     /// An explorable prehistoric reef with a playable armored fish.
     Devonian = 36,
+    /// Large 2.6 x 2.6 km combined-arms airfield, helipad yard, proving course, harbor and launch pad.
+    AirfieldRange = 37,
 }
 
 impl MapId {
@@ -108,7 +110,8 @@ impl MapId {
             Self::HiveWorld => Self::Chimera,
             Self::Chimera => Self::Amoeba,
             Self::Amoeba => Self::Devonian,
-            Self::Devonian => Self::ProvingGround,
+            Self::Devonian => Self::AirfieldRange,
+            Self::AirfieldRange => Self::ProvingGround,
             Self::ProvingGround => Self::Leo,
             Self::Leo => Self::EffectsLab,
             Self::EffectsLab => Self::GraphicsLab,
@@ -186,6 +189,7 @@ impl MapId {
             Self::Chimera => "CHIMERA OUTBREAK",
             Self::Amoeba => "CHIMERA EVOLUTION",
             Self::Devonian => "DEVONIAN REEF",
+            Self::AirfieldRange => "AIRFIELD RANGE",
             Self::Leo => "LEO RIDGE",
             Self::ProvingGround => "PROVING GROUND",
             Self::EffectsLab => "EFFECTS LAB",
@@ -1005,6 +1009,22 @@ pub enum MeshId {
     DevonianCoral,
     DevonianSponge,
     LocalWater,
+    JetSki,
+    TerrainAirfield,
+    ChinookHull,
+    ChinookRotor,
+    ChinookRamp,
+    DoorMinigun,
+    TractorHull,
+    LightPlane2,
+    UtilityPlane8,
+    Ac130Gunship,
+    MilitaryDrone,
+    SpaceFighter,
+    SpaceShuttle,
+    CorvetteHull,
+    DestroyerHull,
+    NavalTurret,
     COUNT,
 }
 

@@ -116,6 +116,8 @@ choices!(Ground {
 /// First index in `Ground::ALL` belonging to the procedural/Banana Pro texture library.
 pub const LIBRARY_GROUND_START: usize = 16;
 choices!(Sky { Fair = "FAIR", Overcast = "OVERCAST", Storm = "STORM", Alien = "ALIEN", Space = "SPACE" });
+choices!(CloudType { Cumulus = "CUMULUS", Stratus = "STRATUS", Anvil = "ANVIL", Cirrus = "CIRRUS", ValleyMist = "VALLEY MIST" });
+choices!(SpaceStorm { Off = "OFF", Nebula = "NEBULA", IonStorm = "ION STORM", SolarFlare = "SOLAR FLARE" });
 choices!(Season { Spring = "SPRING", Summer = "SUMMER", Autumn = "AUTUMN", Winter = "WINTER" });
 choices!(
     /// Who comes in waves.
@@ -157,6 +159,8 @@ pub enum Set {
     Season,
     WavePattern,
     WaterLook,
+    CloudType,
+    SpaceStorm,
     Waves,
     Mode,
     Difficulty,
@@ -177,7 +181,7 @@ const fn setting(label: &'static str, values: &'static [&'static str], start: u8
 }
 
 /// In the order of `Set`.
-pub const SETTINGS: [Setting; 15] = [
+pub const SETTINGS: [Setting; 17] = [
     setting("SKY", Sky::LABELS, 0),
     setting("FOG COLOR", &TINT_NAMES, 0),
     setting("SUN HEIGHT", &["BY THE HOUR", "LOW", "MEDIUM", "HIGH", "OVERHEAD"], 0),
@@ -187,6 +191,8 @@ pub const SETTINGS: [Setting; 15] = [
     setting("SEASON", Season::LABELS, 1),
     setting("PATTERN", dials::PATTERNS, 0),
     setting("WATER LOOK", dials::LOOKS, 0),
+    setting("CLOUD TYPE", CloudType::LABELS, 0),
+    setting("SPACE STORM", SpaceStorm::LABELS, 0),
     setting("ENEMY WAVES", Waves::LABELS, 0),
     setting("MODE", &["SURVIVAL", "MISSION"], 0),
     setting("DIFFICULTY", &["EASY", "NORMAL", "HARD"], 1),
@@ -195,7 +201,7 @@ pub const SETTINGS: [Setting; 15] = [
     setting("WATER COLOR", &water::Palette::LABELS, 0),
 ];
 
-const KIND_COUNT: usize = 130;
+const KIND_COUNT: usize = 131;
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum CivilianModel {
@@ -305,6 +311,7 @@ pub const KINDS: [Kind; KIND_COUNT] = [
     kind("black_hawk", "BLACK HAWK", What::Ride(VehicleKind::BlackHawk)),
     kind("little_bird", "LITTLE BIRD", What::Ride(VehicleKind::LittleBird)),
     kind("boat", "BOAT", What::Ride(VehicleKind::Boat)),
+    kind("jetski", "JET SKI", What::Ride(VehicleKind::JetSki)),
     kind("humvee", "HUMVEE", What::Ride(VehicleKind::Humvee)),
     kind("motorcycle", "MOTORCYCLE", What::Ride(VehicleKind::Motorcycle)),
     kind("rover", "ROVER", What::Ride(VehicleKind::Rover)),
@@ -442,6 +449,7 @@ impl Kind {
         match self.what {
             What::Ride(VehicleKind::BlackHawk) => 4.5,
             What::Ride(VehicleKind::Motorcycle) => 1.2,
+            What::Ride(VehicleKind::JetSki) => 1.5,
             What::Ride(_) => 3.0,
             What::Foe(ZombieKind::Walker | ZombieKind::Queen | ZombieKind::Tyrant | ZombieKind::Rex) => 2.6,
             What::Entry | What::Nest(_) | What::Goal | What::Blaze(Blaze::Big) => 2.0,
@@ -758,6 +766,50 @@ impl Plan {
         Sky::ALL[self.get(Set::Sky)]
     }
 
+    pub fn cloud_type(&self) -> CloudType {
+        CloudType::ALL[self.get(Set::CloudType)]
+    }
+
+    pub fn space_storm(&self) -> SpaceStorm {
+        SpaceStorm::ALL[self.get(Set::SpaceStorm)]
+    }
+
+    /// Volumetric cloud, 3D moving mist, and space-storm parameters for the engine renderer.
+    #[cfg(feature = "local-water-optics")]
+    pub fn atmosphere_fx(&self, cloud_flash: [f32; 4]) -> wiel_engine::AtmosphereFx {
+        let ctype = self.cloud_type();
+        let altitude = match ctype {
+            CloudType::Cumulus => 620.0,
+            CloudType::Stratus => 520.0,
+            CloudType::Anvil => 460.0,
+            CloudType::Cirrus => 1450.0,
+            CloudType::ValleyMist => 85.0,
+        };
+        let wind = self.wind();
+        let space_storm = if self.sky() == Sky::Space {
+            match self.space_storm() {
+                SpaceStorm::Off => {
+                    let drive = self.dial(Dial::Lightning).max(self.dial(Dial::Wind) * 0.5);
+                    if drive > 0.15 { 1.0 + drive * 1.5 } else { 0.0 }
+                }
+                s => s as u8 as f32,
+            }
+        } else {
+            0.0
+        };
+        wiel_engine::AtmosphereFx {
+            cloud_coverage: self.dial(Dial::Clouds),
+            cloud_thickness: self.dial(Dial::CloudSize),
+            cloud_altitude: altitude,
+            cloud_type: ctype as u32,
+            cloud_flash,
+            space_storm,
+            mist_speed: self.dial(Dial::MistSpeed),
+            mist_height: self.dial(Dial::MistHeight),
+            wind: [wind.x * 0.12, wind.z * 0.12],
+        }
+    }
+
     pub fn waves(&self) -> Waves {
         Waves::ALL[self.get(Set::Waves)]
     }
@@ -843,8 +895,23 @@ impl Plan {
             veil(&mut l, [0.20, 0.18, 0.17], (ash * 2.0).min(0.7));
         }
         if snow > 0.0 {
-            near(&mut l, 45.0 - 30.0 * snow, 420.0 - 230.0 * snow);
-            veil(&mut l, [0.56, 0.61, 0.69], some(snow, 0.35, 0.5));
+            let wind = self.dial(Dial::Wind);
+            if snow >= 0.8 && wind >= 0.7 {
+                // Blizzard whiteout: drops visibility to 4..25 m with gusting opacity waves.
+                let gust = 0.5 + 0.5 * (clock * 0.85).sin();
+                let whiteout_end = (25.0 - 19.0 * ((snow - 0.8) / 0.2).clamp(0.0, 1.0) * ((wind - 0.7) / 0.3).clamp(0.0, 1.0) - 3.5 * gust).max(4.0);
+                near(&mut l, (whiteout_end * 0.18).max(0.5), whiteout_end);
+                veil(&mut l, [0.74, 0.80, 0.88], 0.82 + 0.14 * gust);
+            } else {
+                near(&mut l, 45.0 - 30.0 * snow, 420.0 - 230.0 * snow);
+                veil(&mut l, [0.56, 0.61, 0.69], some(snow, 0.35, 0.5));
+            }
+        }
+        let fog_range = self.dial(Dial::FogRange);
+        if fog_range < 499.5 {
+            let end = fog_range.max(1.0);
+            let start = (end * 0.12).min(end - 0.05).max(0.0);
+            near(&mut l, start, end);
         }
         if sand > 0.0 {
             near(&mut l, 14.0 - 10.0 * sand, 240.0 - 150.0 * sand);

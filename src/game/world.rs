@@ -14,6 +14,7 @@ use crate::game::ids::{MapId, MeshId};
 use crate::game::ordnance::Ordnance;
 use crate::game::vehicles::{Parked, VehicleKind};
 
+pub mod airfield;
 pub mod bigcity;
 mod blackstorm;
 pub mod built;
@@ -301,6 +302,7 @@ impl World {
             MapId::SnowTown => snowtown::generate(),
             MapId::Amoeba => amoeba::generate(),
             MapId::Devonian => devonian::generate(),
+            MapId::AirfieldRange => airfield::generate(),
             MapId::AnimLab => anim_lab::generate(),
             MapId::ModelLab => model_lab::generate(),
             MapId::ModelShowcase => model_showcase::generate(),
@@ -1665,6 +1667,7 @@ impl World {
             MapId::SnowTown => MeshId::TerrainSnowTown,
             MapId::Amoeba => MeshId::TerrainAmoeba,
             MapId::Devonian => MeshId::TerrainDevonian,
+            MapId::AirfieldRange => MeshId::TerrainAirfield,
             MapId::PhysicsLab | MapId::AnimLab | MapId::ModelShowcase | MapId::TextureLab => MeshId::TerrainLab,
             MapId::ModelLab => MeshId::LabFloor,
             MapId::WaterLab => MeshId::TerrainWaterLab,
@@ -1680,6 +1683,9 @@ impl World {
         }
         if self.map_id == MapId::PhysicsLab {
             renderer.submit_uncullable(MeshId::LabYard, identity);
+        }
+        if self.map_id == MapId::AirfieldRange {
+            renderer.submit_uncullable(MeshId::Sea, identity);
         }
         if self.map_id == MapId::SnowTown {
             renderer.submit_uncullable(MeshId::SnowTownDetail, identity);

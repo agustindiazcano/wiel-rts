@@ -280,6 +280,10 @@ fn entry_from_kind(k: &Kind) -> CatalogEntry {
                     push_unique(&mut tags, &["water", "naval"]);
                     push_unique(&mut kw, &["boat", "ship", "water", "naval", "sea", "craft", "barco", "lancha", "bote"]);
                 }
+                VehicleKind::JetSki => {
+                    push_unique(&mut tags, &["water", "naval"]);
+                    push_unique(&mut kw, &["jetski", "jet ski", "watercraft", "moto de agua", "boat", "sea", "water", "wave", "lancha"]);
+                }
                 VehicleKind::Humvee => {
                     push_unique(&mut tags, &["car", "military"]);
                     push_unique(&mut kw, &["car", "truck", "jeep", "hummer", "4x4", "military", "coche", "auto", "camioneta"]);

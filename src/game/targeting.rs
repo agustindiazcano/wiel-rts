@@ -120,7 +120,8 @@ impl Game {
     pub(super) fn list_marks(&mut self) {
         let marks = &mut self.targeting.marks;
         marks.clear();
-        let on = self.gear.on == Goggles::Combat || self.player.inventory.active == WeaponKind::SmartGun;
+        let on = matches!(self.gear.on, Goggles::Combat | Goggles::Thermal)
+            || self.player.inventory.active == WeaponKind::SmartGun;
         if !on || !self.player.alive {
             return;
         }
@@ -135,13 +136,16 @@ impl Game {
         });
     }
 
-    /// Red squares of the smart gun, and the brackets, distances and arrows of the combat visor.
+    /// Red squares of the smart gun, and the brackets, distances and arrows of the combat visor and thermal goggles.
     pub(super) fn render_targets(&self, r: &mut Renderer) {
+        const THERMAL_HOT: [f32; 4] = [1.0, 0.42, 0.12, 0.95];
         let smart = self.smart() && self.gear.camera.is_none();
-        let visor = self.gear.on == Goggles::Combat;
+        let thermal = self.gear.on == Goggles::Thermal;
+        let visor = self.gear.on == Goggles::Combat || thermal;
         if !smart && !visor {
             return;
         }
+        let mark_color = if thermal { THERMAL_HOT } else { AMBER };
         let aspect = (self.screen_w / self.screen_h).max(0.5);
         let mut text;
         for m in &self.targeting.marks {
@@ -161,25 +165,29 @@ impl Game {
                     r.submit_hud_rect(c.x - 0.0011 / aspect, c.y - 0.012, 0.0022 / aspect, 0.024, RED);
                 }
             } else {
-                corners(r, at, size, 0.0030, aspect, AMBER);
+                corners(r, at, size, 0.0030, aspect, mark_color);
             }
             if visor || locked {
                 text = StackText::<16>::new();
                 let _ = write!(text, "{:.0}M", m.range);
-                draw_text(r, text.as_str(), at.x, at.y + size.y + 0.006, 0.0088 / aspect, 0.0125, if smart { RED } else { AMBER });
+                draw_text(r, text.as_str(), at.x, at.y + size.y + 0.006, 0.0088 / aspect, 0.0125, if smart { RED } else { mark_color });
             }
             if visor {
                 r.submit_hud_rect(at.x, at.y - 0.009, size.x, 0.0040, [0.0, 0.0, 0.0, 0.55]);
-                r.submit_hud_rect(at.x, at.y - 0.009, size.x * m.health, 0.0040, if m.health > 0.5 { AMBER } else { RED });
+                r.submit_hud_rect(at.x, at.y - 0.009, size.x * m.health, 0.0040, if m.health > 0.5 { mark_color } else { RED });
             }
         }
         if visor {
             // Edges of the glass, and how many it sees
-            let line = [0.35, 0.80, 0.95, 0.55];
+            let line = if thermal { [1.0, 0.90, 0.72, 0.55] } else { [0.35, 0.80, 0.95, 0.55] };
             corners(r, Vec2::new(0.022, 0.215), Vec2::new(0.956, 0.69), 0.0030, aspect, line);
-            text = StackText::<16>::new();
-            let _ = write!(text, "{} CONTACTS", self.targeting.marks.len());
-            draw_text_centered(r, text.as_str(), 0.5, 0.174, 0.0062, 0.0155, AMBER);
+            let mut header = StackText::<24>::new();
+            let _ = if thermal {
+                write!(header, "{} THERMAL CONTACTS", self.targeting.marks.len())
+            } else {
+                write!(header, "{} CONTACTS", self.targeting.marks.len())
+            };
+            draw_text_centered(r, header.as_str(), 0.5, 0.174, 0.0062, 0.0155, mark_color);
         }
         if smart {
             let (label, color) = if self.targeting.lock.is_some() { ("TARGET LOCKED", RED) } else { ("SEARCHING", [0.95, 0.80, 0.60, 0.75]) };

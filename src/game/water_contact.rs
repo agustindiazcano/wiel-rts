@@ -7,7 +7,7 @@ use super::{effects::Effects, ids::MapId, models::terrain_height, ordnance::Ordn
 impl World {
     pub(super) fn has_water_contacts(&self) -> bool {
         self.made.as_ref().is_some_and(|made| made.plan.global_water() || !made.plan.water.is_empty())
-            || matches!(self.map_id, MapId::Carrier | MapId::Fortress | MapId::Normandy | MapId::Devonian | MapId::WaterLab)
+            || matches!(self.map_id, MapId::Carrier | MapId::Fortress | MapId::Normandy | MapId::Devonian | MapId::WaterLab | MapId::AirfieldRange)
     }
 }
 
