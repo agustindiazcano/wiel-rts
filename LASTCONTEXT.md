@@ -3,6 +3,16 @@
 > **Last updated**: 2027-01-02
 > **Archived history**: Full log through 2026-12-31 (1,223 lines) archived in [docs/LASTCONTEXT_2026-12-31.md](docs/LASTCONTEXT_2026-12-31.md).
 
+## Revision 4 — stance compression and recoil
+The grounded Rex and Raptor lower the pelvis twice per stride with 0.105 and 0.135 m full-strength local travel, respectively. The chest follows with a short pitch delay around the hip. The upright hive alien absorbs the vertical delta above the ankle while preserving its previous foot path. The Runner adds up to 0.042 m of compression near the two landing phases before its existing paw correction. These are authored phase curves informed by the spring-mass model (https://pmc.ncbi.nlm.nih.gov/articles/PMC5046951/). Amplitudes are visual tuning parameters. Real forces, terrain reactions, collision bounds and AI are unchanged. Review turns, variant meshes and real-GPU frame times separately.
+
+## Revision 3 — 2027-01-02
+Rex tail rendering restored by replacing undefined negative-base WGSL pow with a square. Rex and Raptor use an earlier lift peak and smooth toe pitch during recovery. Upright aliens return to original hip and knee motion with the articulated arms, a distance-driven 2.05 rad/m cycle and blended stops. The Runner remains on revision 2. The dinosaur reference checks 44,044 poses including a conservative toe clearance bound. Horizontal sliding and clipping are possible with the restored alien gait. Earlier sections below describe previous revisions.
+
+## Creature contact locomotion (2027-01-02)
+
+The grounded Rex, Raptor and hive alien rendering path samples resolved movement distance, uses a stride envelope, and solves biped stance/swing targets with planar two-bone IK. After user feedback, phase 2 restored the original Runner gallop: original asymmetric phase offsets, spine flexion, yaw, bob, forelimb swing and hind tuck, with smooth distal landing-only correction instead of a diagonal trot. At full stride above the contact band the original limb pose is retained exactly. The near/far GLB CPU reference evaluates 21,208 mesh poses; original forelimb penetration up to 0.3295 model-local m was reduced to a minimum corrected clearance of +0.0078 m, keeping the posed sagittal lengths. Upright aliens now counter-swing flexed arms; Rex and Raptor use separate, conservative anatomical shoulder/elbow motion. Animation Lab can isolate matched takes, and the Runner route reaches 8 m/s. All-targets check, 18 focused creature tests, rig validation, native iter build and llvmpipe Vulkan smoke passed. The biped CPU reference passed 66,066 chain poses. Full CI and real GPU timings are pending. Remaining gates and scope are detailed in [CREATURE_CONTACT_LOCOMOTION.md](docs/CREATURE_CONTACT_LOCOMOTION.md): no full skeleton, terrain-adaptive locks or horizontal locking of Runner paws yet.
+
 ## Water editor and aquatic environments (2027-01-02)
 
 Document the reported shoreline and live editor issues. Define acceptance checks for independent optics and wave controls, Atlantic and Arctic seas, frozen lakes, and procedural aquatic life with habitat defaults.

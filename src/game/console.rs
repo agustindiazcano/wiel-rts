@@ -132,6 +132,7 @@ commands (one per line, '#' comments):
   models textured|procedural   soldier meshes: converted Rocketbox or built in code
   tpose on|off                 show the player unarmed in T-pose
   pair NAME|off                ANIMATION LAB: a formula and a clip of assets/motion, side by side
+  contactlab 0..3 legacy|current|both | off   focus a creature comparison track
   clips on|off                 captured motion, or only the formulas
   legs planted|sliding         feet that hold the ground, or those from before, to compare
   motion record FILE SECONDS [X Z]   bones of the player, of whom `cam person N` looks at, or of the closest one to a point, for tools/motion/check.py
@@ -1170,6 +1171,11 @@ impl DebugConsole {
                 if !game.anim_lab.choose_pair(parts.get(1).copied().unwrap_or("off")) {
                     println!("[console] pair: there is no such clip");
                 }
+            }
+            "contactlab" => {
+                let lane = parts.get(1).and_then(|s| s.parse::<usize>().ok());
+                let mode = match parts.get(2).copied() { Some("legacy") => 1, Some("current") => 2, _ => 0 };
+                game.anim_lab.focus_contact(lane, mode);
             }
             "clips" => crate::game::clip::enable(parts.get(1).copied() != Some("off")),
             "legs" => crate::game::legs::slide(parts.get(1).copied() == Some("sliding")),

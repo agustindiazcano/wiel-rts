@@ -94,6 +94,14 @@ pub(super) fn generate() -> World {
         let z = -4.0 + (k % 6) as f32 * 3.6;
         plinth(&mut props, Vec3::new(x, 0.0, z), Vec3::new(2.6, 0.14, 2.6), [0.25, 0.23, 0.24, 1.0], false);
     }
+    // Straight contact-comparison tracks. The stripe pairs distinguish old/IK lanes
+    // with a narrow raised marker outside the footprints (no coplanar surfaces).
+    for k in 0..4 {
+        let x = 25.0 + k as f32 * 5.0;
+        for (off, tint) in [(-1.15, [0.36, 0.14, 0.10, 1.0]), (1.15, [0.12, 0.32, 0.20, 1.0])] {
+            plinth(&mut props, Vec3::new(x + off * 1.85, 0.0, 16.0), Vec3::new(0.20, 0.025, if k == 3 { 27.0 } else { 19.0 }), tint, false);
+        }
+    }
     spill_lights.push(SpillLight { pos: Vec3::new(16.5, 4.2, 5.0), color: [0.92, 1.0, 0.90], radius: 24.0, intensity: 2.4 });
 
     let mut world = World::finalize(props, ARENA, MapId::AnimLab, [1.0; 4]);

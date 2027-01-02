@@ -15,7 +15,11 @@ macro_rules! rig {
 const BEAST: usize = 0;
 const INFECTED: usize = 1;
 const XENO: usize = 2;
-const RIGS: [Rig; 3] = [rig!("anim_beast.wgsl"), rig!("anim_zombie.wgsl"), rig!("anim_xeno.wgsl")];
+const RIGS: [Rig; 3] = [
+    Rig { file: "anim_beast.wgsl", source: concat!(include_str!("shaders/creature_gait.wgsl"), include_str!("shaders/anim_beast.wgsl")) },
+    rig!("anim_zombie.wgsl"),
+    Rig { file: "anim_xeno.wgsl", source: concat!(include_str!("shaders/creature_gait.wgsl"), include_str!("shaders/anim_xeno.wgsl")) },
+];
 
 /// GPU-animated creatures, in the order of `CREATURES`.
 #[repr(usize)]
