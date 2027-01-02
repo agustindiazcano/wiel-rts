@@ -75,6 +75,7 @@ pub fn path(dir: &Path, map: MapId) -> PathBuf {
         MapId::ModelShowcase => "model_showcase.txt",
         MapId::TextureLab => "texture_lab.txt",
         MapId::Devonian => "devonian.txt",
+        MapId::AirfieldRange => "airfield.txt",
         MapId::Custom => "custom.txt",
     })
 }

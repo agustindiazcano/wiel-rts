@@ -47,6 +47,7 @@ pub enum GroundProfile {
     /// Xenomorph Prime: dark volcanic-chitin basin ringed by jagged alien ridges.
     XenoPrime = 23,
     Devonian = 24,
+    Airfield = 25,
 }
 
 #[cfg(not(test))]
@@ -108,6 +109,7 @@ fn natural_ceiling() -> f32 {
         p if p == GroundProfile::Normandy as u8 => normandy::MAX_HEIGHT,
         p if p == GroundProfile::WaterLab as u8 => water_lab::MAX_HEIGHT,
         p if p == GroundProfile::Devonian as u8 => super::devonian::MAX_HEIGHT,
+        p if p == GroundProfile::Airfield as u8 => 16.0,
         p if p == GroundProfile::Desert as u8 => desert::MAX_HEIGHT,
         p if p == GroundProfile::Planet as u8 => planet::MAX_HEIGHT,
         p if p == GroundProfile::HiveWorld as u8 => starship::ALTITUDE + 0.1,
@@ -174,6 +176,7 @@ pub fn natural_height(x: f32, z: f32) -> f32 {
         p if p == GroundProfile::Normandy as u8 => normandy::height(x, z),
         p if p == GroundProfile::WaterLab as u8 => water_lab::height(x, z),
         p if p == GroundProfile::Devonian as u8 => super::devonian::height(x, z),
+        p if p == GroundProfile::Airfield as u8 => crate::game::world::airfield::terrain_height(x, z),
         p if p == GroundProfile::Desert as u8 => desert::height(x, z),
         p if p == GroundProfile::Planet as u8 => planet::height(x, z),
         p if p == GroundProfile::HiveWorld as u8 => hive_world::floor(x, z),
@@ -362,4 +365,71 @@ pub fn refinery() -> MeshData {
         c = lerp_rgb(c, rock, smooth(0.6, 5.0, y).max(smooth(0.94, 0.80, n.y)));
         mul_rgb(c, 0.78 + 0.44 * n2)
     })
+}
+
+/// AIRFIELD RANGE: 2.6 x 2.6 km combined-arms airfield, runway, helipads, proving course, harbor and sea basin.
+pub fn airfield() -> MeshData {
+    use crate::game::world::airfield::{self, AirfieldZone};
+    let grass = srgb(0.28, 0.37, 0.21);
+    let dirt = srgb(0.45, 0.37, 0.27);
+    let asphalt = srgb(0.16, 0.17, 0.18);
+    let stripe = srgb(0.86, 0.86, 0.82);
+    let concrete = srgb(0.44, 0.45, 0.44);
+    let pad = srgb(0.36, 0.38, 0.37);
+    let sand = srgb(0.64, 0.56, 0.42);
+    let seabed = srgb(0.14, 0.20, 0.24);
+
+    let half = airfield::HALF_EXTENT;
+    let steps: usize = 130;
+    let span = half * 2.0;
+    let step = span / steps as f32;
+    let row = steps + 1;
+    let mut verts = Vec::with_capacity(row * row);
+    for iz in 0..row {
+        let z = -half + iz as f32 * step;
+        for ix in 0..row {
+            let x = -half + ix as f32 * step;
+            let y = airfield::terrain_height(x, z);
+            let zone = airfield::zone_at(x, z);
+            let p = Vec3::new(x, 0.0, z);
+            let n = fbm3(p * 0.015 + Vec3::splat(7.0), 3);
+            let mut c = match zone {
+                AirfieldZone::Runway => {
+                    let dz = (z - airfield::RUNWAY_CENTER.y).abs();
+                    let dash = ((x + 500.0) * 0.06).sin() > 0.0;
+                    if (dz < 1.8 && dash) || dz > airfield::RUNWAY_WIDTH * 0.5 - 2.2 {
+                        stripe
+                    } else {
+                        asphalt
+                    }
+                }
+                AirfieldZone::HangarApron | AirfieldZone::LaunchPad => concrete,
+                AirfieldZone::HelipadYard => pad,
+                AirfieldZone::ProvingCourse => lerp_rgb(grass, dirt, smooth(0.38, 0.66, n)),
+                AirfieldZone::TargetRange => lerp_rgb(dirt, grass, 0.45),
+                AirfieldZone::NavalHarbor | AirfieldZone::OpenSea => {
+                    if y > -1.0 { sand } else { seabed }
+                }
+                AirfieldZone::Perimeter => {
+                    if y < 1.5 { sand } else { lerp_rgb(grass, dirt, smooth(0.45, 0.72, n) * 0.55) }
+                }
+            };
+            c = mul_rgb(c, 0.90 + 0.20 * n);
+            let hx = airfield::terrain_height(x + 2.0, z) - airfield::terrain_height(x - 2.0, z);
+            let hz = airfield::terrain_height(x, z + 2.0) - airfield::terrain_height(x, z - 2.0);
+            let norm = Vec3::new(-hx, 4.0, -hz).normalize();
+            verts.push(Vertex::pack_full([x, y, z], norm.to_array(), c, 0, MAT_TERRAIN));
+        }
+    }
+    let mut indices = Vec::with_capacity(steps * steps * 6);
+    for iz in 0..steps {
+        for ix in 0..steps {
+            let a = (iz * row + ix) as u16;
+            let b0 = a + 1;
+            let c0 = ((iz + 1) * row + ix) as u16;
+            let d = c0 + 1;
+            indices.extend_from_slice(&[a, c0, b0, b0, c0, d]);
+        }
+    }
+    MeshData { vertices: verts, indices }
 }

@@ -392,7 +392,9 @@ impl Game {
         self.update_weather(dt);
         self.storm.update(dt, false, at, &mut self.camera);
         self.world.burn(dt, &mut self.ordnance);
+        self.editor.step_water_neon(&self.world, self.camera.target, self.elapsed, &mut self.ordnance, &mut self.effects);
         self.ordnance.update(dt);
+        self.effects.update(dt);
     }
 
     pub(super) fn render_weather(&self, renderer: &mut Renderer) {

@@ -211,6 +211,22 @@ pub struct Burst {
     pub size: f32,
 }
 
+const WATER_RINGS: usize = 16;
+
+struct WaterRing {
+    #[cfg_attr(not(feature = "local-water-optics"), allow(dead_code))]
+    center: Vec3,
+    course: Option<Vec2>,
+    size: f32,
+    age: f32,
+}
+
+impl WaterRing {
+    fn lifetime(&self) -> f32 {
+        0.65 + self.size * 0.30
+    }
+}
+
 pub struct Ordnance {
     shells: Vec<Shell>,
     rockets: Vec<Rocket>,
@@ -230,6 +246,7 @@ pub struct Ordnance {
     /// Ambient wind vector (m/s XZ) drifting smoke screens and blast plumes.
     pub wind: Vec2,
     clock: f32,
+    water_rings: Vec<WaterRing>,
 }
 
 impl Default for Ordnance {
@@ -250,6 +267,7 @@ impl Default for Ordnance {
             launches: Vec::with_capacity(MAX_ROCKETS),
             wind: Vec2::new(1.15, 0.45),
             clock: 0.0,
+            water_rings: Vec::with_capacity(WATER_RINGS),
         }
     }
 }
@@ -263,6 +281,7 @@ impl Ordnance {
         self.pyres.clear();
         self.decoys.clear();
         self.craters.clear();
+        self.water_rings.clear();
         self.dug.clear();
         self.gpu_bursts.clear();
         self.bursts.clear();
@@ -455,8 +474,44 @@ impl Ordnance {
         self.puff(Puff { pos, vel, size, grow: size * 0.5 / life.max(0.5), age: 0.0, life, color: [0.44 * k, 0.50 * k, 0.12 * k], fire: 0.0, turn: rng.gen_range(0.0..6.28), dense: 0.42, plume: false });
     }
 
+    pub(super) fn report_water_rings(&self) {
+        println!("[console] water rings={}", self.water_rings.len());
+        for ring in &self.water_rings {
+            let Vec3 { x, y, z } = ring.center;
+            if let Some(course) = ring.course {
+                println!("[console] wake ({x:.2}, {y:.2}, {z:.2}) course=({:.2}, {:.2}) size={:.2}", course.x, course.y, ring.size);
+            } else {
+                println!("[console] ring ({x:.2}, {y:.2}, {z:.2}) size={:.2}", ring.size);
+            }
+        }
+    }
+
+    pub fn water_ring(&mut self, center: Vec3, size: f32) {
+        self.water_contact(center, size, None);
+    }
+
+    pub fn water_wake(&mut self, center: Vec3, size: f32, course: Vec2) {
+        self.water_contact(center, size, Some(course));
+    }
+
+    fn water_contact(&mut self, center: Vec3, size: f32, course: Option<Vec2>) {
+        if self.water_rings.len() == WATER_RINGS {
+            // A fresh footstep may replace a fading ring, but not a fresh heavy impact.
+            let (index, weakest) = self.water_rings.iter().enumerate()
+                .map(|(i, ring)| (i, ring.size * (1.0 - ring.age / ring.lifetime())))
+                .min_by(|a, b| a.1.total_cmp(&b.1))
+                .expect("a full water ring pool has a weakest ring");
+            if weakest > size {
+                return;
+            }
+            self.water_rings.swap_remove(index);
+        }
+        self.water_rings.push(WaterRing { center, size, age: 0.0, course });
+    }
+
     /// Column of water.
     pub fn splash(&mut self, pos: Vec3, size: f32) {
+        self.water_ring(pos, size);
         let mut rng = crate::game::dice::dice();
         for k in 0..7 {
             let up = 6.0 + k as f32 * 2.2;
@@ -472,6 +527,10 @@ impl Ordnance {
 
     pub fn update(&mut self, dt: f32) {
         self.bursts.clear();
+        self.water_rings.retain_mut(|ring| {
+            ring.age += dt;
+            ring.age < ring.lifetime()
+        });
         self.craters.retain_mut(|c| {
             c.2 -= dt;
             c.2 > 0.0
@@ -575,6 +634,17 @@ impl Ordnance {
 
     /// `zoomed` is a long lens far away: nothing is enlarged to stay visible.
     pub fn render(&mut self, renderer: &mut Renderer, zoomed: bool) {
+        #[cfg(feature = "local-water-optics")]
+        for ring in &self.water_rings {
+            let fade = 1.0 - ring.age / ring.lifetime();
+            let strength = (0.14 + ring.size * 0.12) * fade;
+            let scale = ring.size.sqrt();
+            if let Some(course) = ring.course {
+                renderer.push_water_wake(ring.center, (1.8 + ring.age * 4.8) * scale, 0.20 + 0.25 * scale, strength, course);
+            } else {
+                renderer.push_water_ripple(ring.center, (0.15 + ring.age * 2.8) * scale, 0.15 + 0.20 * scale, strength);
+            }
+        }
         for &(pos, radius, life, rotation) in &self.craters {
             let fade = (life / 12.0).clamp(0.0, 1.0);
             renderer.push_decal(Decal {

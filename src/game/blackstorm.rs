@@ -61,6 +61,19 @@ pub struct StormDirector {
     pub flash: f32,
     bolt: [Vec3; BOLT_POINTS],
     bolt_age: f32,
+    /// Intra-cloud horizontal/diagonal sheet lightning bolt and localized cloud glow.
+    ic_bolt: [Vec3; BOLT_POINTS],
+    ic_age: f32,
+    ic_flash: f32,
+    cloud_flash_pos: Vec3,
+    /// Storm cell scale (`0.1..=2.0`, Small Squall -> Massive Supercell).
+    pub storm_size: f32,
+    /// Intra-cloud sheet lightning intensity (`0.0..=1.0`).
+    pub cloud_bolts: f32,
+    next_ic_bolt: f32,
+    /// Distance-delayed thunder timer (`dist / 343.0` s) and distance in meters.
+    thunder_delay: f32,
+    thunder_dist: f32,
     /// Bolts so far.
     pub strikes: u32,
     next_bolt: f32,
@@ -82,6 +95,15 @@ impl StormDirector {
             flash: 0.0,
             bolt: [Vec3::ZERO; BOLT_POINTS],
             bolt_age: BOLT_LIFE,
+            ic_bolt: [Vec3::ZERO; BOLT_POINTS],
+            ic_age: BOLT_LIFE,
+            ic_flash: 0.0,
+            cloud_flash_pos: Vec3::ZERO,
+            storm_size: 1.0,
+            cloud_bolts: 0.0,
+            next_ic_bolt: 4.5,
+            thunder_delay: -1.0,
+            thunder_dist: 0.0,
             strikes: 0,
             next_bolt: 6.0,
             wild: None,
@@ -112,7 +134,11 @@ impl StormDirector {
         self.storm = if enabled { 1.0 } else { 0.0 };
         self.flash = 0.0;
         self.bolt_age = BOLT_LIFE;
+        self.ic_age = BOLT_LIFE;
+        self.ic_flash = 0.0;
+        self.thunder_delay = -1.0;
         self.next_bolt = 4.0;
+        self.next_ic_bolt = 3.5;
         self.stage = 0;
         self.banner_timer = if enabled { 4.0 } else { 0.0 };
     }
@@ -127,22 +153,81 @@ impl StormDirector {
         (x >> 8) as f32 / (1u32 << 24) as f32
     }
 
-    /// Builds a jagged bolt from the cloud base down to `ground`.
-    fn strike(&mut self, ground: Vec2) {
+    /// Configures storm cell size (`0.1..=2.0`) and intra-cloud sheet lightning (`0.0..=1.0`).
+    pub fn configure_storm(&mut self, storm_size: f32, cloud_bolts: f32) {
+        self.storm_size = storm_size.clamp(0.1, 2.0);
+        self.cloud_bolts = cloud_bolts.clamp(0.0, 1.0);
+    }
+
+    /// Localized volumetric cloud lightning flash `[world_x, world_y, world_z, intensity]`.
+    pub fn cloud_flash(&self) -> [f32; 4] {
+        let intensity = (self.ic_flash * 1.35).max(self.flash * 0.75);
+        [self.cloud_flash_pos.x, self.cloud_flash_pos.y, self.cloud_flash_pos.z, intensity]
+    }
+
+    /// Advances the distance-delayed thunder timer (`dist / 343.0` s).
+    /// Returns `Some(attenuation)` in `0.15..=1.0` on the frame the thunder arrives.
+    pub fn poll_thunder(&mut self, dt: f32) -> Option<f32> {
+        if self.thunder_delay < 0.0 {
+            return None;
+        }
+        self.thunder_delay -= dt;
+        if self.thunder_delay <= 0.0 {
+            self.thunder_delay = -1.0;
+            let atten = (1.0 / (1.0 + self.thunder_dist * 0.008)).clamp(0.15, 1.0) * (0.65 + 0.35 * self.storm_size);
+            return Some(atten.min(1.0));
+        }
+        None
+    }
+
+    /// Builds a jagged cloud-to-ground bolt from the cloud base down to `ground`.
+    fn strike(&mut self, ground: Vec2, listener: Vec2) {
         let base = Vec3::new(ground.x, terrain_height(ground.x, ground.y), ground.y);
-        let top = base + Vec3::new(self.rand01() * 16.0 - 8.0, 62.0, self.rand01() * 16.0 - 8.0);
+        let top = base + Vec3::new(self.rand01() * 16.0 - 8.0, 62.0 + 38.0 * self.storm_size, self.rand01() * 16.0 - 8.0);
         for k in 0..BOLT_POINTS {
             let f = k as f32 / (BOLT_POINTS - 1) as f32;
             let mut p = top.lerp(base, f);
             if k > 0 && k < BOLT_POINTS - 1 {
-                let j = 5.5 * (1.0 - f * 0.6);
+                let j = (5.5 * self.storm_size.clamp(0.5, 1.6)) * (1.0 - f * 0.6);
                 p.x += (self.rand01() - 0.5) * j;
                 p.z += (self.rand01() - 0.5) * j;
             }
             self.bolt[k] = p;
         }
         self.bolt_age = 0.0;
+        self.cloud_flash_pos = top;
+        self.thunder_dist = ground.distance(listener);
+        self.thunder_delay = self.thunder_dist / 343.0;
         self.strikes = self.strikes.wrapping_add(1);
+    }
+
+    /// Builds a horizontal/diagonal intra-cloud sheet lightning branch inside the cloud deck.
+    fn strike_cloud(&mut self, center: Vec2) {
+        let ang = self.rand01() * std::f32::consts::TAU;
+        let dist = (25.0 + self.rand01() * 120.0) * self.storm_size;
+        let alt = 85.0 + self.rand01() * 45.0;
+        let start = Vec3::new(center.x + ang.cos() * dist, alt, center.y + ang.sin() * dist);
+        let span = (28.0 + self.rand01() * 52.0) * self.storm_size;
+        let dir_a = ang + 1.1 + self.rand01() * 1.4;
+        let end = start + Vec3::new(dir_a.cos() * span, (self.rand01() - 0.5) * 22.0, dir_a.sin() * span);
+        for k in 0..BOLT_POINTS {
+            let f = k as f32 / (BOLT_POINTS - 1) as f32;
+            let mut p = start.lerp(end, f);
+            if k > 0 && k < BOLT_POINTS - 1 {
+                let j = 6.5 * self.storm_size.clamp(0.5, 1.6);
+                p.x += (self.rand01() - 0.5) * j;
+                p.y += (self.rand01() - 0.5) * j * 0.6;
+                p.z += (self.rand01() - 0.5) * j;
+            }
+            self.ic_bolt[k] = p;
+        }
+        self.ic_age = 0.0;
+        self.cloud_flash_pos = (start + end) * 0.5;
+        let d = Vec2::new(self.cloud_flash_pos.x, self.cloud_flash_pos.z).distance(center);
+        if self.thunder_delay < 0.0 {
+            self.thunder_dist = (d * d + alt * alt).sqrt();
+            self.thunder_delay = self.thunder_dist / 343.0;
+        }
     }
 
     /// Where the latest bolt reached the ground.
@@ -152,11 +237,13 @@ impl StormDirector {
 
     /// Advances the storm. While the cinematic plays it drives the camera; returns true on hand-off.
     pub fn update(&mut self, dt: f32, skip: bool, player: Vec2, camera: &mut TacticalCamera) -> bool {
-        if !self.enabled && self.wild.is_none() {
+        if !self.enabled && self.wild.is_none() && self.cloud_bolts <= 0.001 {
             self.flash = 0.0;
+            self.ic_flash = 0.0;
             return false;
         }
         self.bolt_age += dt;
+        self.ic_age += dt;
         self.banner_timer = (self.banner_timer - dt).max(0.0);
 
         let mut finished = false;
@@ -169,7 +256,7 @@ impl StormDirector {
                     let (ts, x, z) = SCRIPTED_BOLTS[self.scripted_idx];
                     self.scripted_idx += 1;
                     if ts > prev {
-                        self.strike(Vec2::new(x, z));
+                        self.strike(Vec2::new(x, z), player);
                         camera.add_shake(0.25, 0.2);
                     }
                 }
@@ -183,15 +270,32 @@ impl StormDirector {
                 camera.cinematic = None;
                 finished = true;
             }
-        } else if self.enabled || self.wild.is_some() {
+        } else {
             self.storm = self.enabled as u32 as f32;
-            self.next_bolt -= dt;
-            if self.next_bolt <= 0.0 {
-                self.next_bolt = self.wild.unwrap_or(8.0) * (0.625 + 0.75 * self.rand01());
-                let a = self.rand01() * std::f32::consts::TAU;
-                let d = 14.0 + self.rand01() * 30.0;
-                self.strike(player + Vec2::new(a.cos(), a.sin()) * d);
-                camera.add_shake(0.12, 0.15);
+            if self.enabled || self.wild.is_some() {
+                self.next_bolt -= dt;
+                if self.next_bolt <= 0.0 {
+                    self.next_bolt = self.wild.unwrap_or(8.0) * (0.625 + 0.75 * self.rand01());
+                    let a = self.rand01() * std::f32::consts::TAU;
+                    let d = (14.0 + self.rand01() * 30.0) * self.storm_size;
+                    self.strike(player + Vec2::new(a.cos(), a.sin()) * d, player);
+                    camera.add_shake(0.12 * self.storm_size.clamp(0.4, 1.5), 0.15);
+                }
+            }
+            let ic_rate = if self.cloud_bolts > 0.001 {
+                self.cloud_bolts
+            } else if self.enabled {
+                0.35
+            } else {
+                0.0
+            };
+            if ic_rate > 0.001 {
+                self.next_ic_bolt -= dt;
+                if self.next_ic_bolt <= 0.0 {
+                    let mean = (14.0 - 11.8 * ic_rate).max(1.2);
+                    self.next_ic_bolt = mean * (0.55 + 0.9 * self.rand01());
+                    self.strike_cloud(player);
+                }
             }
         }
 
@@ -199,6 +303,12 @@ impl StormDirector {
         self.flash = if a < BOLT_LIFE {
             // Main stroke plus a re-strike flicker.
             (1.0 - a / BOLT_LIFE) * (0.55 + 0.45 * (a * 38.0).cos().abs())
+        } else {
+            0.0
+        };
+        let ia = self.ic_age;
+        self.ic_flash = if ia < BOLT_LIFE * 1.25 {
+            (1.0 - ia / (BOLT_LIFE * 1.25)) * (0.45 + 0.55 * (ia * 28.0).sin().abs())
         } else {
             0.0
         };
@@ -288,6 +398,19 @@ impl StormDirector {
             }
             let foot = self.bolt[BOLT_POINTS - 1] + Vec3::Y * 6.0;
             renderer.push_point_light(foot, 46.0, [0.72, 0.80, 1.0], 6.0 * k);
+        }
+        if self.ic_age < BOLT_LIFE * 1.25 {
+            let k = self.ic_flash;
+            for s in 0..BOLT_POINTS - 1 {
+                let (a, b) = (self.ic_bolt[s], self.ic_bolt[s + 1]);
+                let d = b - a;
+                let len = d.length();
+                let rot = Quat::from_rotation_arc(Vec3::Y, d / len.max(1e-4));
+                let mid = (a + b) * 0.5;
+                let w = 0.32 * self.storm_size.clamp(0.5, 1.5);
+                let m = Mat4::from_scale_rotation_translation(Vec3::new(w, len * 1.04, w), rot, mid);
+                renderer.submit(MeshId::Box, InstanceRaw::new(m, [0.70, 0.82, 1.0, 1.0 + 4.5 * k]), mid, len);
+            }
         }
     }
 

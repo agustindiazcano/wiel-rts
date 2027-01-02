@@ -267,6 +267,7 @@ struct Body {
     lane: Option<usize>,
     age: f32,
     slow_for: f32,
+    water_hit: bool,
     /// Times the size of a person.
     size: f32,
     /// Somebody has said that it is still needed.
@@ -384,6 +385,27 @@ impl Ragdolls {
         self.bodies[i].as_ref().map(|_| middle(&self.points(i)))
     }
 
+    pub(super) fn moving_slots(&self) -> impl Iterator<Item = usize> + '_ {
+        self.lanes.iter().flatten().copied()
+    }
+
+    /// Bottom of each collision sphere, including a small skin for contact at the sea floor.
+    pub(super) fn water_points(&self, slot: usize) -> Option<[Vec3; LIMBS]> {
+        let body = self.bodies[slot].as_ref()?;
+        if body.water_hit {
+            return None;
+        }
+        let mut points = self.points(slot);
+        for (point, radius) in points.iter_mut().zip(RADIUS) {
+            point.y -= radius * body.size + 0.015;
+        }
+        Some(points)
+    }
+
+    pub(super) fn mark_water_hit(&mut self, slot: usize) {
+        self.body_mut(slot).water_hit = true;
+    }
+
     /// The slot of a body, if it is still here.
     pub fn slot(&self, id: Id) -> Option<usize> {
         let i = id.slot as usize;
@@ -405,7 +427,7 @@ impl Ragdolls {
         self.turn = self.turn.wrapping_add(1);
         let (size, light) = (form.size(), (80.0 / form.weight()).powf(0.6).clamp(0.2, 1.4));
         let around = [(NOWHERE, NOWHERE); AROUND];
-        self.bodies[i] = Some(Body { frozen: form.clone(), first: form, joints, still: joints, lane: None, age: 0.0, slow_for: 0.0, size, kept: true, stirred: false, risen: false, alive: false, said: false, light, turn: self.turn, asked: NOWHERE, around, known: 0 });
+        self.bodies[i] = Some(Body { frozen: form.clone(), first: form, joints, still: joints, lane: None, age: 0.0, slow_for: 0.0, water_hit: false, size, kept: true, stirred: false, risen: false, alive: false, said: false, light, turn: self.turn, asked: NOWHERE, around, known: 0 });
         if let Some(v) = push {
             self.wake(i, true);
             self.set_speed(i, |_, _| v);
@@ -462,6 +484,7 @@ impl Ragdolls {
 
     /// Its owner died: if it was getting up, it falls.
     pub fn drop_again(&mut self, i: usize) {
+        self.body_mut(i).water_hit = false;
         let b = self.body_mut(i);
         b.said = false;
         if b.risen {

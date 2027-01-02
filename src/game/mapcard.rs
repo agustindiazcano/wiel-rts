@@ -57,6 +57,7 @@ pub fn card(map: MapId) -> Card {
         MapId::HiveWorld => new("EXPEDITION", "From the hangar of a starship to the surface of a planet that is different each time.", [0x07091A, 0x5A3C86, 0xF2C8FF, 0x241B30], [0.58, 0.30], Spires),
         MapId::Chimera => new("OUTBREAK", "A colony next to an organism that turns people into part of itself. Reach its heart.", [0x141A0C, 0x7E8F34, 0xE8FF8A, 0x1D2212], [0.44, 0.36], Spires),
         MapId::Devonian => new("EXPLORATION", "Swim as a Dunkleosteus through a sunlit reef, a crinoid garden and a deep channel.", [0x061C2D, 0x23666E, 0x9CE2D2, 0x1A3A41], [0.52, 0.49], Flat),
+        MapId::AirfieldRange => new("COMBINED ARMS", "2.6 km airfield with 900 m runway, helipads, off-road course, target range, naval harbor and launch pad.", [0x4B7FA8, 0xD8E2DC, 0xFFF5D8, 0x3D4C3A], [0.58, 0.34], Flat),
         MapId::Amoeba => new("ORGANISM", "Fall into a lake as an alien creature, devour wildlife, dig a nest, abduct humans and take the town.", [0x061018, 0x163A42, 0x62F5C8, 0x0C1A1C], [0.28, 0.28], Trees),
         MapId::Leo => new("EXPERIMENTAL", "Watch the convoy from a desert ridge. Hold RMB to aim and use the wheel to zoom.", [0xA2BFD5, 0xD5B189, 0xF9DFB9, 0x775641], [0.65, 0.38], Peaks),
         MapId::ProvingGround => new("TRAINING", "A fort to try fire, poison, explosives and sentry guns.", [0x5E88A6, 0xE6DCC0, 0xFFF8E0, 0x6A5F45], [0.56, 0.32], Flat),

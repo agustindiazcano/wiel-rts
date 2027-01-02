@@ -242,7 +242,7 @@ impl Game {
             let tall = match stance {
                 Stance::Standing => cover::body_height(0.0, 0.0),
                 Stance::Crouched => cover::body_height(1.0, 0.0),
-                Stance::Prone => cover::body_height(0.0, 1.0),
+                Stance::Prone | Stance::SwimSurface | Stance::SwimDive => cover::body_height(0.0, 1.0),
             };
             let hid = cover::shelter(&self.world, over(asked.threat, 1.45), over(at, 0.0), tall);
             p.next[k] = Place { who: Some(who), at, toward, stance, hid, spot };
@@ -330,7 +330,7 @@ impl Game {
             let up = match p.stance {
                 Stance::Standing => 2.1,
                 Stance::Crouched => 1.6,
-                Stance::Prone => 0.9,
+                Stance::Prone | Stance::SwimSurface | Stance::SwimDive => 0.9,
             };
             let Some(at) = self.camera.world_to_screen01(over(p.at, up)) else { continue };
             let mut text = StackText::<8>::new();

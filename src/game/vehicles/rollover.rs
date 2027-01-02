@@ -165,9 +165,11 @@ impl Vehicle {
         self.braking = false;
     }
 
-    /// Checks whether lateral acceleration from turning or a steep side slope tips the vehicle.
+    /// Checks whether lateral cornering force or a steep side slope tips the vehicle.
+    /// `lat_accel` is the actual tire-generated lateral acceleration (m/s^2), already scaled by
+    /// surface traction, so tall vehicles roll on high-grip asphalt while sliding on ice/mud.
     /// Returns `true` if rollover just started.
-    pub(super) fn check_tip_drive(&mut self, dt: f32, along: f32, turn: f32, slope_roll: f32) -> bool {
+    pub(super) fn check_tip_drive(&mut self, dt: f32, along: f32, lat_accel: f32, turn: f32, slope_roll: f32) -> bool {
         if self.kind == VehicleKind::Motorcycle {
             // Motorcycles lean into turns; only extreme slopes tip them when stopped.
             if slope_roll.abs() > 0.85 && along.abs() < 2.0 {
@@ -192,8 +194,8 @@ impl Vehicle {
             );
             return true;
         }
-        // High-speed sharp turn: lateral acceleration + slope.
-        let lat_g = (along * turn) / GRAVITY;
+        // High-speed sharp turn: traction-coupled lateral G-load + side slope.
+        let lat_g = lat_accel / GRAVITY;
         let demand = lat_g + slope_roll.sin();
         if along.abs() > 8.5 && demand.abs() > ssf * 0.90 {
             self.tip.strain += dt;
@@ -638,9 +640,34 @@ mod tests {
         let mut tank = Vehicle::new(VehicleKind::Tank, Vec2::ZERO, 0.0);
         // 50-degree side slope: beyond a tall ambulance's stability angle, within a tank's.
         let slope = 50.0_f32.to_radians();
-        assert!(van.check_tip_drive(DT, 0.0, 0.0, slope), "tall van must tip on a 50 deg slope");
-        assert!(!tank.check_tip_drive(DT, 0.0, 0.0, slope), "low wide tank holds a 50 deg slope");
+        assert!(van.check_tip_drive(DT, 0.0, 0.0, 0.0, slope), "tall van must tip on a 50 deg slope");
+        assert!(!tank.check_tip_drive(DT, 0.0, 0.0, 0.0, slope), "low wide tank holds a 50 deg slope");
         assert!(van.overturned() && !tank.overturned());
+    }
+
+    #[test]
+    fn ice_slides_instead_of_rolling_while_asphalt_rolls() {
+        // On high-grip asphalt (PhysicsLab), a tall ambulance at 25 m/s in a sharp turn rolls.
+        let dry_world = flat_lab();
+        let mut dry_van = Vehicle::new(VehicleKind::Van, Vec2::ZERO, 0.0);
+        dry_van.look = (MeshId::Ambulance, 1.0, [1.0; 4]);
+        dry_van.vel = Vec3::new(0.0, 0.0, 25.0);
+
+        // On low-grip ice (Antarctica frozen lake at origin), lateral grip is capped by ice traction,
+        // so the same tall ambulance slides sideways instead of flipping.
+        set_ground_profile(GroundProfile::Antarctica);
+        let ice_world = World::generate(MapId::Antarctica);
+        let mut ice_van = Vehicle::new(VehicleKind::Van, Vec2::ZERO, 0.0);
+        ice_van.look = (MeshId::Ambulance, 1.0, [1.0; 4]);
+        ice_van.vel = Vec3::new(0.0, 0.0, 25.0);
+
+        let hard_turn = Controls { forward: 1.0, turn: 1.0, ..Default::default() };
+        for _ in 0..120 {
+            dry_van.roll_on(DT, Some(hard_turn), &dry_world);
+            ice_van.roll_on(DT, Some(hard_turn), &ice_world);
+        }
+        assert!(dry_van.overturned(), "ambulance on high-grip asphalt must roll in a sharp 25 m/s turn");
+        assert!(!ice_van.overturned(), "ambulance on low-grip ice must slide instead of rolling");
     }
 
     #[test]

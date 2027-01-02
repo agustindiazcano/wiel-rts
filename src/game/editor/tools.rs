@@ -28,6 +28,7 @@ pub enum Tool {
     WaterUp,
     WaterDown,
     LocalWater,
+    SelectLocalWater,
     LocalWaterUp,
     LocalWaterDown,
     LocalWaterColor,
@@ -58,6 +59,7 @@ impl Tool {
             Self::WaterUp => "LOWER ALL GROUND",
             Self::WaterDown => "RAISE ALL GROUND",
             Self::LocalWater => "PLACE LOCAL WATER",
+            Self::SelectLocalWater => "SELECT LAKE",
             Self::LocalWaterUp => "RAISE LOCAL WATER",
             Self::LocalWaterDown => "LOWER LOCAL WATER",
             Self::LocalWaterColor => "COLOR LOCAL WATER",
@@ -82,6 +84,7 @@ impl Tool {
             Self::WaterUp => "LOWER THE ENTIRE TERRAIN BY HALF A METER",
             Self::WaterDown => "RAISE THE ENTIRE TERRAIN BY HALF A METER",
             Self::LocalWater => "CLICK A BASIN. THE RADIUS SETS ITS REACH AND THE SURFACE STARTS HALF A METER ABOVE THE CLICKED GROUND",
+            Self::SelectLocalWater => "CLICK A LOCAL WATER BODY TO EDIT ITS COLOR, CLARITY, REFLECTION, REFRACTION AND WAVES LIVE",
             Self::LocalWaterUp => "CLICK A BODY OF WATER TO RAISE ITS SURFACE HALF A METER",
             Self::LocalWaterDown => "CLICK A BODY OF WATER TO LOWER ITS SURFACE HALF A METER",
             Self::LocalWaterColor => "CLICK A BODY OF WATER TO APPLY THE SELECTED WATER COLOR",
@@ -98,7 +101,7 @@ impl Tool {
     }
 
     pub fn local_water(self) -> bool {
-        matches!(self, Self::LocalWater | Self::LocalWaterUp | Self::LocalWaterDown | Self::LocalWaterColor | Self::RemoveLocalWater)
+        matches!(self, Self::LocalWater | Self::SelectLocalWater | Self::LocalWaterUp | Self::LocalWaterDown | Self::LocalWaterColor | Self::RemoveLocalWater)
     }
 
     /// How far from the brush the ground may change.
