@@ -443,6 +443,146 @@ fn crawl_beast(part: i32, ps_in: Posed, phase: f32, d: f32, alive: f32, time: f3
     return ps;
 }
 
+// Continuous, C2 centerline / C1 axial surface for ordinary Raptor locomotion.
+// All derivatives are with respect to model-space z, not normalized s.
+// See docs/CREATURE_AXIAL_V6_PLAN.md for derivation and limitations.
+struct RaptorAxialFrame {
+    center: vec3<f32>,
+    center_d: vec3<f32>,
+    right: vec3<f32>,
+    right_d: vec3<f32>,
+    up: vec3<f32>,
+    up_d: vec3<f32>,
+    tangent: vec3<f32>,
+};
+
+fn axial_unit_derivative(v: vec3<f32>, unit: vec3<f32>, derivative: vec3<f32>) -> vec3<f32> {
+    return (derivative - unit * dot(unit, derivative)) / length(v);
+}
+
+fn raptor_axial_frame(z: f32, direction: f32, span: f32, bend: vec2<f32>, roll: f32) -> RaptorAxialFrame {
+    let s = clamp(direction * z / span, 0.0, 1.0);
+    let s2 = s*s;
+    let s3 = s2*s;
+    let s4 = s2*s2;
+    let s5 = s4*s;
+    let h = 3.0*s2 - 2.0*s3;
+    let hd = 6.0*s*(1.0-s);
+    let integral_h = s3 - 0.5*s4;
+    let integral_h2 = s5*(1.8 - 2.0*s + (4.0/7.0)*s2);
+    let a = sqrt(1.0-dot(bend,bend)) - 1.0;
+    let center_d = vec3<f32>(direction*bend*h, 1.0+a*h*h);
+    var center = vec3<f32>(span*bend*integral_h, direction*span*(s+a*integral_h2));
+    if (direction*z > span) {
+        center += (z-direction*span)*center_d;
+    }
+    let center_dd = vec3<f32>(bend*hd, 2.0*direction*a*h*hd)/span;
+    let t = normalize(center_d);
+    let td = axial_unit_derivative(center_d,t,center_dd);
+    let vertical = vec3<f32>(0.0,1.0,0.0);
+    let rraw = cross(vertical,t);
+    let r = normalize(rraw);
+    let rd = axial_unit_derivative(rraw,r,cross(vertical,td));
+    let u = cross(t,r);
+    let ud = cross(td,r)+cross(t,rd);
+    let sc = sin_cos(roll*h);
+    let roll_d = roll*direction*hd/span;
+    let right = r*sc.y+u*sc.x;
+    let up = u*sc.y-r*sc.x;
+    return RaptorAxialFrame(center,center_d,right,rd*sc.y+ud*sc.x+roll_d*up,
+        up,ud*sc.y-rd*sc.x-roll_d*right,t);
+}
+
+struct RaptorAxialPelvis {
+    yaw_sc: vec2<f32>,
+    bank_sc: vec2<f32>,
+    shift: vec3<f32>,
+    correction: vec3<f32>,
+};
+
+fn raptor_pelvis_rotate(p: vec3<f32>, yaw_sc: vec2<f32>, bank_sc: vec2<f32>) -> vec3<f32> {
+    let q = rot_y(p,yaw_sc);
+    return vec3<f32>(q.x*bank_sc.y-q.y*bank_sc.x,q.x*bank_sc.x+q.y*bank_sc.y,q.z);
+}
+
+fn raptor_pelvis(twist: f32, bank: f32, load: f32, height: f32) -> RaptorAxialPelvis {
+    let yaw_sc = sin_cos(twist);
+    let bank_sc = sin_cos(bank);
+    // Preserve the existing leg solver's *linearized* hip yz offsets exactly,
+    // rather than silently changing its stance/contact solution.
+    let correction = vec3<f32>(1.0,bank,-twist) - raptor_pelvis_rotate(vec3<f32>(1.0,0.0,0.0),yaw_sc,bank_sc);
+    return RaptorAxialPelvis(yaw_sc,bank_sc,vec3<f32>(0.036*load,height,0.0),correction);
+}
+
+fn raptor_pelvis_window(z: f32) -> vec2<f32> {
+    let s = min(abs(z)/0.30,1.0);
+    return vec2<f32>(1.0-s*s*(3.0-2.0*s),-sign(z)*6.0*s*(1.0-s)/0.30);
+}
+
+fn raptor_axial_position(p: vec3<f32>, f: RaptorAxialFrame, pelvis: RaptorAxialPelvis) -> vec3<f32> {
+    let v = f.center+p.x*f.right+(p.y-0.98)*f.up;
+    return vec3<f32>(0.0,0.98,0.0)+pelvis.shift+raptor_pelvis_rotate(v,pelvis.yaw_sc,pelvis.bank_sc)
+        +pelvis.correction*p.x*raptor_pelvis_window(p.z).x;
+}
+
+fn raptor_axial_skin(q: Posed, f: RaptorAxialFrame, pelvis: RaptorAxialPelvis) -> Posed {
+    let w = raptor_pelvis_window(q.p.z);
+    let jx = raptor_pelvis_rotate(f.right,pelvis.yaw_sc,pelvis.bank_sc)+pelvis.correction*w.x;
+    let jy = raptor_pelvis_rotate(f.up,pelvis.yaw_sc,pelvis.bank_sc);
+    let jz = raptor_pelvis_rotate(f.center_d+q.p.x*f.right_d+(q.p.y-0.98)*f.up_d,pelvis.yaw_sc,pelvis.bank_sc)
+        +pelvis.correction*q.p.x*w.y;
+    // Exact cofactor (inverse-transpose up to positive determinant) of F.
+    let normal = normalize(q.n.x*cross(jy,jz)+q.n.y*cross(jz,jx)+q.n.z*cross(jx,jy));
+    return Posed(raptor_axial_position(q.p,f,pelvis),normal);
+}
+
+fn raptor_axial_rigid(q: Posed, anchor: vec3<f32>, f: RaptorAxialFrame, pelvis: RaptorAxialPelvis) -> Posed {
+    let local = q.p-anchor;
+    let p = f.right*local.x+f.up*local.y+f.tangent*local.z;
+    let n = f.right*q.n.x+f.up*q.n.y+f.tangent*q.n.z;
+    return Posed(raptor_axial_position(anchor,f,pelvis)+raptor_pelvis_rotate(p,pelvis.yaw_sc,pelvis.bank_sc),
+        raptor_pelvis_rotate(n,pelvis.yaw_sc,pelvis.bank_sc));
+}
+
+fn raptor_axial_bend(direction: f32, yaw: f32, pitch: f32) -> vec2<f32> {
+    return direction*vec2<f32>(sin(yaw)*cos(pitch),-sin(pitch));
+}
+
+fn animate_raptor_axial(part: i32, ps: Posed, radians: f32, strength: f32, pelvis_offset: f32, cue: vec2<f32>,
+    load: f32, twist: f32, bank: f32, pitch_body: f32, cycle: f32, time: f32) -> Posed {
+    let pelvis = raptor_pelvis(twist,bank,load,pelvis_offset);
+    let look = cue.y*(1.0-0.62*strength);
+    let breath = (1.0-strength)*sin(time*2.25)*0.026;
+    let lag = creature_pelvis(cycle-0.042,strength,0.10)-creature_pelvis(cycle,strength,0.10);
+    let front_bend = raptor_axial_bend(1.0,-twist+0.42*look,0.55*pitch_body+0.64*lag+breath);
+    let front_roll = -0.78*bank;
+    let rear_bend = raptor_axial_bend(-1.0,-1.45*twist-0.23*cue.y+0.09*load,-0.50*pitch_body+0.04*cos(2.0*radians)*strength);
+    // Shared terminal frame is upstream of the skull's measured rear extent.
+    // Freeze exact .76 for the existing mesh and authored mesh preregistered
+    // geometry; do not adjust this from candidate videos.
+    let front_span = 0.76;
+    if (part == 1) {
+        let anchor = vec3<f32>(0.0,0.98,front_span);
+        let frame = raptor_axial_frame(anchor.z,1.0,front_span,front_bend,front_roll);
+        return raptor_axial_rigid(ps,anchor,frame,pelvis);
+    }
+    if (part == 6) {
+        let side = sign(ps.p.x);
+        let shoulder = vec3<f32>(side*0.1612,1.04,0.5168);
+        // Retain V5 local forelimb articulation; its shoulder inherits the
+        // exact common body frame rather than an independent world rotation.
+        var arm = turn(ps,vec3<f32>(side*0.2112,0.82,0.71),sin(radians*2.0-1.46)*0.15*strength*smoothstep(0.70,0.78,ps.p.z));
+        arm = creature_arm(arm,shoulder,vec3<f32>(side*0.2112,0.84,0.6168),
+            sin(radians*2.0-0.48)*0.105*strength,-0.05+sin(radians*2.0-1.03)*0.13*strength,0.035);
+        let frame=raptor_axial_frame(shoulder.z,1.0,front_span,front_bend,front_roll);
+        return raptor_axial_rigid(arm,shoulder,frame,pelvis);
+    }
+    let direction = select(-1.0,1.0,ps.p.z>=0.0);
+    let frame = raptor_axial_frame(ps.p.z,direction,select(2.25,front_span,direction>0.0),
+        select(rear_bend,front_bend,direction>0.0),select(0.0,front_roll,direction>0.0));
+    return raptor_axial_skin(ps,frame,pelvis);
+}
+
 fn animate_beast(part: i32, pos: vec3<f32>, nrm: vec3<f32>, anim: vec3<f32>, time: f32, bits: u32) -> Posed {
     let phase = anim.y;
     // Crawl in 0..7 and, over it, the limbs that are gone: ids of flesh.rs.
@@ -491,6 +631,9 @@ fn animate_beast(part: i32, pos: vec3<f32>, nrm: vec3<f32>, anim: vec3<f32>, tim
             // Flex around the ball, leaving the proximal metatarsus behind.
             let toe = smoothstep(0.055, 0.17, pos.z) * (1.0 - smoothstep(0.07, 0.16, pos.y));
             return turn(limb, vec3<f32>(pos.x, 0.055 + step.x, 0.055 + step.y + lock.y), -0.65 * pitch * toe);
+        }
+        if (!rex && (part == 0 || part == 1 || part == 4 || part == 5 || part == 6)) {
+            return animate_raptor_axial(part,ps,radians,motion.y,pelvis_offset,cue,load,twist,bank,pitch_body,motion.x,time);
         }
         if (rex) {
             out = animate_rex(part, ps, radians, 0.0, 1.0, time, 0.0, 0, 0.0, motion.y, true);

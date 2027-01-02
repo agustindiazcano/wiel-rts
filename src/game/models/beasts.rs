@@ -37,6 +37,30 @@ pub struct Thero {
     pub sickle: bool,
 }
 
+/// Shared exact legacy foot geometry. Keep the lower support records identical
+/// when a higher-detail Raptor upper leg is substituted.
+fn thero_foot(b: &mut MeshBuilder, s: f32, ankle: Vec3, ball: Vec3, thigh_r: f32, stripe: [f32; 3], sickle: bool) {
+    b.add_tapered_segment(ankle, ball, thigh_r * 0.34, thigh_r * 0.28, 5, stripe, stripe, true, true);
+    let claw = srgb(0.20, 0.18, 0.15);
+    for toe in [-0.5_f32, 0.0, 0.5] {
+        let tip = ball + v(toe * 0.12 * s.signum() * s, -0.03, 0.22 - toe.abs() * 0.06);
+        b.add_tapered_segment(ball, tip, 0.035, 0.01, 4, stripe, claw, false, false);
+    }
+    if sickle {
+        b.add_tapered_segment(ball + v(-s * 0.05, 0.04, 0.0), ball + v(-s * 0.06, 0.14, 0.13), 0.025, 0.0, 4, claw, claw, false, false);
+    }
+}
+
+#[cfg(any(test, feature = "authored-raptor"))]
+pub(super) fn raptor_feet() -> MeshData {
+    let mut b = MeshBuilder::new();
+    for (part, s) in [(2_i8,-1.0_f32),(3,1.0)] {
+        b.set_part(part);
+        thero_foot(&mut b,s,v(s*0.23,0.20,-0.14),v(s*0.23,0.05,0.05),0.13,srgb(0.26,0.20,0.12),true);
+    }
+    b.finish()
+}
+
 pub fn theropod(t: Thero) -> MeshData {
     let mut b = MeshBuilder::new();
     let Thero { hide, belly, stripe, .. } = t;
@@ -100,15 +124,7 @@ pub fn theropod(t: Thero) -> MeshData {
         b.ellipsoid(hip + v(0., -0.10, 0.04), v(t.thigh_r, t.thigh_r * 1.5, t.thigh_r * 1.2), Quat::from_rotation_x(0.45), 5, 8, skin);
         b.add_tapered_segment(hip, knee, t.thigh_r, t.thigh_r * 0.62, 7, hide, hide, false, false);
         b.add_tapered_segment(knee, ankle, t.thigh_r * 0.58, t.thigh_r * 0.36, 6, hide, stripe, true, false);
-        b.add_tapered_segment(ankle, ball, t.thigh_r * 0.34, t.thigh_r * 0.28, 5, stripe, stripe, true, true);
-        let claw = srgb(0.20, 0.18, 0.15);
-        for toe in [-0.5_f32, 0.0, 0.5] {
-            let tip = ball + v(toe * 0.12 * s.signum() * s, -0.03, 0.22 - toe.abs() * 0.06);
-            b.add_tapered_segment(ball, tip, 0.035, 0.01, 4, stripe, claw, false, false);
-        }
-        if t.sickle {
-            b.add_tapered_segment(ball + v(-s * 0.05, 0.04, 0.0), ball + v(-s * 0.06, 0.14, 0.13), 0.025, 0.0, 4, claw, claw, false, false);
-        }
+        thero_foot(&mut b, s, ankle, ball, t.thigh_r, stripe, t.sickle);
     }
 
     // 4 / 5: tail root and tip
