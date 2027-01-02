@@ -124,7 +124,7 @@ impl VehicleKind {
                 suspension_k: 42.0, suspension_d: 8.5, air_control: 1.0, awd: false, tracked: false,
             },
             Self::Car => DriveSpec {
-                engine_force: 8.2, max_speed: 31.0, grip: 1.05, drift_factor: 0.35,
+                engine_force: 7.5, max_speed: 31.0, grip: 1.05, drift_factor: 0.35,
                 suspension_k: 36.0, suspension_d: 9.0, air_control: 0.15, awd: false, tracked: false,
             },
             Self::Hatchback => DriveSpec {
@@ -454,19 +454,25 @@ impl Vehicle {
             left = new_left;
 
             // Lateral slip angle & traction-scaled cornering force.
-            // Crisp tire bite at low/medium speed on dry asphalt without handbrake; full 2D slip when
-            // handbrake drifting, cornering fast, or on low-traction surfaces (sand/mud/snow/ice).
-            let alpha = v_lat.atan2(v_fwd.abs() + 0.5);
-            let crisp = !want_drift && traction >= 0.85 && v_fwd.abs() < 14.0;
-            let corner_stiffness = if crisp { 60.0 } else { 22.0 } * drive.grip * lat_grip_mult;
-            let max_lat_grip = if crisp { 45.0 } else { 16.0 } * drive.grip * lat_grip_mult;
-            let f_lat = -(alpha * corner_stiffness).clamp(-max_lat_grip, max_lat_grip) * traction;
-            let dv_lat = f_lat * dt;
-            let actual_dv_lat = if dv_lat.abs() > v_lat.abs() { -v_lat } else { dv_lat };
-            v_lat += actual_dv_lat;
-            actual_lat_accel = actual_dv_lat / dt.max(1e-4);
+            // Ordered AI vehicles on dry pavement track lanes cleanly without lateral scrub;
+            // player-driven vehicles, handbrake drifts, and low-traction surfaces use full 2D slip.
+            if self.ordered() && !want_drift && traction >= 0.85 {
+                v_lat = 0.0;
+                actual_lat_accel = 0.0;
+                self.drifting = false;
+            } else {
+                let alpha = v_lat.atan2(v_fwd.abs() + 0.5);
+                let crisp = !want_drift && traction >= 0.85 && v_fwd.abs() < 14.0;
+                let corner_stiffness = if crisp { 60.0 } else { 22.0 } * drive.grip * lat_grip_mult;
+                let max_lat_grip = if crisp { 45.0 } else { 16.0 } * drive.grip * lat_grip_mult;
+                let f_lat = -(alpha * corner_stiffness).clamp(-max_lat_grip, max_lat_grip) * traction;
+                let dv_lat = f_lat * dt;
+                let actual_dv_lat = if dv_lat.abs() > v_lat.abs() { -v_lat } else { dv_lat };
+                v_lat += actual_dv_lat;
+                actual_lat_accel = actual_dv_lat / dt.max(1e-4);
 
-            self.drifting = want_drift || (v_lat.abs() > 2.2 && v_fwd.abs() > 5.0 && traction > 0.30);
+                self.drifting = want_drift || (v_lat.abs() > 2.2 && v_fwd.abs() > 5.0 && traction > 0.30);
+            }
 
             // Motocross snappy wheelie torque on hard launch.
             if self.kind == VehicleKind::Motorcycle {
