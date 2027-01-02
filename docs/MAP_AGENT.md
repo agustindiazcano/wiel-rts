@@ -119,3 +119,6 @@ An agent without MCP can write `agent_layer.json` while the map is open. The gam
 
 ## Without an agent
 `agent apply|check FILE|model FILE.glb NAME [X Y Z]|undo|map|assets|selection|allow on|off|show X Z ACROSS TEXT|follow on|off|link` in the console. `sandbox/agent_layer_tour.txt` captures it. `python sandbox/agent_link_check.py target/iter` drives a real game through `wiel_studio mcp`, in under a minute.
+
+## Roadmap: Lush-Inspired Tools & AI-First Blueprint-to-Map Generator
+See [AI-First Map Editor & Blueprint-to-Map Generator Plan](AI_MAP_EDITOR_AND_BLUEPRINT_PLAN.md) for the planned non-destructive **Heightmap Stamps**, **Auto-Texture**, **Spline Roads/Bridges/Creeks** (with automatic traffic and AI splines), semantic **2D/3D Sketch-to-Real-Map** blueprint compiler (`blueprint.json`), and closed-loop `map_audit` tooling for both humans and AI agents.

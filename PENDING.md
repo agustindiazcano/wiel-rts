@@ -128,6 +128,13 @@ Proposed, not implemented. See [vehicles, equipment and controls](docs/GAMEPLAY_
 
 ## Enemy AI (2026-12-30, PR #144)
 
+- [ ] 🔴 **Difficulty Levels (`Easy`..`Brutal`, default `Medium`), Movie-Style Zombie Horde AI, Human CQB & Squad Flank Security** ([docs/DIFFICULTY_AND_COMBAT_AI_PLAN.md](docs/DIFFICULTY_AND_COMBAT_AI_PLAN.md)):
+  - 5 difficulty presets (`Easy`, `Medium` default, `Hard`, `Very Hard`, `Brutal`) wired into senses, accuracy, reaction, damage, waves, and infection.
+  - Movie-style zombie AI: ambient roaming, gunshot/motion wakeup, horde chain-alert, straight-line dense pursuit, multi-zombie heap-climbing, selective Runner-only leap/pin, melee shove knockback, and high-speed sprint-ramming trip/stumble.
+  - Human CQB: enemy humans melee human opponents at close range; human AI shoves zombies/creatures back with melee and immediately resumes firing (backpedaling, holding, or repositioning).
+  - Soldier 3rd-person ADS firing/recoil animation + contextual AI choice between ADS and hip-fire.
+  - Squad follow formation (`CLOSE` / `BOUNDS`) with automatic 360° flank and rear security sectors.
+
 - [x] Enemy riflemen fight again: one bullet close by no longer pins them, they leave cover from where they cannot fire, and at most three take windows, only within the reach of their weapon.
 - [x] The squad chooses its cover as before (`Search::foe` is for hostiles). Aliens no longer climb out of the room they got into.
 - [ ] 🟡 With other seeds (`WIEL_SEED` 0 to 23) some tests still fail that never did before: `a_flanked_soldier_changes_sides_without_leaving_its_order` and `the_squad_and_the_riflemen_lean_out_of_corners` 6 of 24, `aliens_climb_a_wall_alone` 1 of 24. CI uses seed 0, which passes. Enemies in cover fire less, so the squad is hardly pushed.
@@ -184,7 +191,7 @@ Proposed, not implemented. See [vehicles, equipment and controls](docs/GAMEPLAY_
 - [ ] 🟡 Phase 2A: surfaces that change how one moves, gizmos, zones, own lights, color and level of the water, more weather.
 - [ ] 🟡 Phase 2B: players 0 to 20 and Nature, relations, orders, whole inventories and corpses.
 - [ ] 🟡 Phase 2C: triggers, and units and lights on the maps of the game.
-- [ ] 🟡 Phase 3: sketches with directives.
+- [ ] 🟡 Phase 3: **AI-first Blueprint-to-Real-Map generator & Lush-inspired authoring tools** ([docs/AI_MAP_EDITOR_AND_BLUEPRINT_PLAN.md](docs/AI_MAP_EDITOR_AND_BLUEPRINT_PLAN.md)): non-destructive heightmap stamps, slope/altitude/water auto-texturing, spline roads (auto-grading, junctions, bridges, traffic/AI splines) and river/creek carving, semantic 2D/3D sketch canvas (draw rivers, water, vegetation, roads, building plots, directives) compiled deterministically (`Tier A`) and refined via `wiel_studio mcp` + `map_audit` (`Tier B`).
 - [ ] 🟢 Phase 4: the agent that runs by itself from the editor.
 
 ## Lake Valley (2026-12-29, `map amoeba`)
@@ -378,7 +385,8 @@ Proposed, not implemented. See [vehicles, equipment and controls](docs/GAMEPLAY_
 - [x] **Evaluated [vgpu](https://vgpu.sh)** ([docs/VGPU.md](docs/VGPU.md)): decision is to **not adopt `vgpu`** and replace `tools/vgpu-lab/` with our native Rust `wgpu` headless renderer in `wiel-studio`, keeping only its agent-DX patterns (`doctor`, offline CLI docs, diagnostic render modes, MCP).
 
 ## Expanded Sandbox Physics, Perks, Weapon Customization & Fire Plan (2026-12-27)
-- [ ] **Master Gameplay & Physics Expansion Plan** ([docs/GAMEPLAY_SYSTEMS_PLAN.md](docs/GAMEPLAY_SYSTEMS_PLAN.md)):
+- [ ] **Master Gameplay & Physics Expansion Plan** ([docs/GAMEPLAY_SYSTEMS_PLAN.md](docs/GAMEPLAY_SYSTEMS_PLAN.md)) & **Universal World Rules** ([docs/WORLD_DESTRUCTION_PHYSICS_AND_STREAMING_RULES.md](docs/WORLD_DESTRUCTION_PHYSICS_AND_STREAMING_RULES.md)):
+  - [ ] 🔴 **Universal World Rules rollout** ([docs/WORLD_DESTRUCTION_PHYSICS_AND_STREAMING_RULES.md](docs/WORLD_DESTRUCTION_PHYSICS_AND_STREAMING_RULES.md)): all buildings destructible with playable interiors and structural collapse (including tank/heavy-vehicle kinetic wall breaching), indoor/outdoor portal culling (windows, doors & broken wall holes), progressive LOD/octahedral impostors & draw distance, sequential chunk streaming for large maps, universal explosion craters on all maps, and global `PHYSICS LAB` physics (`physics: off | light | full` with proximity wake bubbles).
   - [ ] **`PHYSICS LAB` by stations, about 400×400 m** (section 15): panels with `START`, `CLEAN` and `RESET` in each one, nothing starts by itself. Crashes, running over, explosions among living units, helicopters with soldiers or a container on ropes, shooting down with missiles, crash landing, glass tank that floods, crushing, types of ground, houses, doors and fences, craters, strength and fire.
   - [ ] **Five zones of the lab** (section 1, now stations of the bigger lab): gravity/pyramids, destructible 2-storey house/bunker, ragdoll range, Half-Life prop-stacking/climbing course, and fire/trees yard.
   - [x] **Yard of 400 × 400 m with desks** (`lab/stations.rs`): pyramids, ramp, orbits, rain, crash and crushing. Left: play it by hand; a sky and a strip for aircraft come with them.

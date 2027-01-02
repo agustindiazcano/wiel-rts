@@ -3,6 +3,13 @@
 > **Last updated**: 2027-01-02
 > **Archived history**: Full log through 2026-12-31 (1,223 lines) archived in [docs/LASTCONTEXT_2026-12-31.md](docs/LASTCONTEXT_2026-12-31.md).
 
+## Editor Blueprint, Universal World Rules & Combat AI Plans (2027-01-02)
+
+Added three planning documents and updated [docs/MAP_AGENT.md](docs/MAP_AGENT.md), [docs/GAMEPLAY_SYSTEMS_PLAN.md](docs/GAMEPLAY_SYSTEMS_PLAN.md), and [PENDING.md](PENDING.md):
+- [docs/AI_MAP_EDITOR_AND_BLUEPRINT_PLAN.md](docs/AI_MAP_EDITOR_AND_BLUEPRINT_PLAN.md): Lush-inspired heightmap stamps, auto-texture, spline roads/bridges/creeks (with auto traffic/AI splines), AI-first `blueprint.json` sketch-to-real-map two-tier compiler (`Tier A` deterministic Rust + `Tier B` MCP director + `map_audit`), and open multi-backend authoring (Blueprint IR, scripts, Blender `.glb`, native Rust maps).
+- [docs/WORLD_DESTRUCTION_PHYSICS_AND_STREAMING_RULES.md](docs/WORLD_DESTRUCTION_PHYSICS_AND_STREAMING_RULES.md): Universal destructible buildings with structural collapse and tank/heavy-vehicle kinetic wall breaching, playable interiors, indoor/outdoor portal culling (windows, doors, broken wall panels), progressive LOD/octahedral impostors & draw distance, sequential chunk streaming for large maps, universal explosion craters, and global `PHYSICS LAB` physics (`physics: off | light | full` with proximity wake bubbles).
+- [docs/DIFFICULTY_AND_COMBAT_AI_PLAN.md](docs/DIFFICULTY_AND_COMBAT_AI_PLAN.md): Five global difficulty levels (`Easy`, `Medium` default, `Hard`, `Very Hard`, `Brutal`), movie-style zombie horde AI (roaming, gunshot/motion senses, chain-alert, straight-line dense pursuit, pile-up climbing, selective Runner pounce, melee shove & sprint-ramming trip/stumble), human CQB (enemy human-vs-human melee, human-AI shove-back + immediate resume-fire loop vs creatures), 3rd-person soldier ADS firing/recoil animations with contextual AI ADS vs. hip-fire choice, and 360° flank/rear security sectors for following marines. Documentation-only update; no runtime code changed.
+
 ## Revision 5 — creature dynamics (2027-01-02)
 
 Rex, Raptor, upright alien and Runner use a critically damped response to speed changes, yaw rate and idle gaze targets. Dinosaurs add bounded planar support anchors and toe hinges. The lab and gameplay share the same controller. Local all-targets check, 19 creature tests, rig validation and native command-camera capture passed. Remaining work includes uneven ground, alien horizontal locking, visibility in combat and physical GPU timing.
