@@ -165,6 +165,16 @@ pub enum ImpactMaterial {
     Metal,
 }
 
+/// Unified water surface and depth query result at a world XZ coordinate.
+#[derive(Clone, Copy, Debug)]
+pub struct WaterSample {
+    pub surface_y: f32,
+    pub bed_y: f32,
+    pub depth: f32,
+    pub palette: crate::game::custom::water::Palette,
+    pub swimmable: bool,
+}
+
 pub struct World {
     pub props: Vec<StaticProp>,
     /// Grass patches (visual only), drawn within a short radius around the camera.
@@ -1248,6 +1258,173 @@ impl World {
         self.foothold(self.resolve_object(pos, radius, reach), 0.3)
     }
 
+    /// `resolve_circle_above` that allows entering swimmable water or stepping off edges into it.
+    pub fn resolve_circle_swimmable(&self, pos: Vec2, radius: f32, reach: f32) -> Vec2 {
+        let resolved = self.resolve_object(pos, radius, reach);
+        let probe = radius + 0.35;
+        let near_water = [
+            Vec2::ZERO,
+            Vec2::new(probe, 0.0),
+            Vec2::new(-probe, 0.0),
+            Vec2::new(0.0, probe),
+            Vec2::new(0.0, -probe),
+        ]
+        .into_iter()
+        .any(|d| self.water_sample(resolved + d).is_some_and(|w| w.swimmable));
+        if near_water {
+            resolved
+        } else {
+            self.foothold(resolved, 0.3)
+        }
+    }
+
+    /// Unified water query at world `xz`: surface elevation, bed height, depth, palette, and swimmability.
+    pub fn water_sample(&self, xz: Vec2) -> Option<WaterSample> {
+        use crate::game::custom::water::Palette;
+        match self.map_id {
+            MapId::Custom => {
+                let made = self.made.as_ref()?;
+                let bed_y = terrain_height(xz.x, xz.y);
+                let surface = made.plan.water_at(xz, bed_y)?;
+                let depth = (surface.level - bed_y).max(0.0);
+                Some(WaterSample {
+                    surface_y: surface.level,
+                    bed_y,
+                    depth,
+                    palette: surface.palette,
+                    swimmable: true,
+                })
+            }
+            MapId::Carrier => {
+                // On OPEN SEA, `carrier::height` returns `DECK_H` on the flight deck, > 0 on islets,
+                // and clamps open ocean to 0.0 above the -17 m seabed.
+                let h = terrain_height(xz.x, xz.y);
+                if h > 0.001 {
+                    return None;
+                }
+                let bed_y = if h < -0.001 { h } else { -17.0 };
+                Some(WaterSample {
+                    surface_y: 0.0,
+                    bed_y,
+                    depth: -bed_y,
+                    palette: Palette::Atlantic,
+                    swimmable: true,
+                })
+            }
+            MapId::Fortress => {
+                let h = terrain_height(xz.x, xz.y);
+                if h > 0.001 {
+                    return None;
+                }
+                let edge = crate::game::models::fortress::shore(xz);
+                let out = (xz.length() - edge).max(0.0);
+                let bed_y = if h < -0.001 {
+                    h
+                } else if out > 0.0 {
+                    (-19.0 * (out / 70.0).powf(1.25)).max(-19.0)
+                } else {
+                    -0.5
+                };
+                Some(WaterSample {
+                    surface_y: 0.0,
+                    bed_y,
+                    depth: -bed_y,
+                    palette: Palette::Atlantic,
+                    swimmable: true,
+                })
+            }
+            MapId::Normandy => {
+                let line = crate::game::models::normandy::waterline(xz.x);
+                if xz.y >= line {
+                    return None;
+                }
+                let d = line - xz.y;
+                let bed_y = -(0.045 * d + 0.00035 * d * d).min(16.0);
+                Some(WaterSample {
+                    surface_y: 0.0,
+                    bed_y,
+                    depth: -bed_y,
+                    palette: Palette::Atlantic,
+                    swimmable: true,
+                })
+            }
+            MapId::BigCity | MapId::EmptyCity => {
+                let surface_y = crate::game::models::bigcity::WATER_Y;
+                let bed_y = terrain_height(xz.x, xz.y);
+                if bed_y >= surface_y {
+                    return None;
+                }
+                Some(WaterSample {
+                    surface_y,
+                    bed_y,
+                    depth: surface_y - bed_y,
+                    palette: Palette::Tropical,
+                    swimmable: true,
+                })
+            }
+            MapId::WaterLab => {
+                let bed_y = terrain_height(xz.x, xz.y);
+                if bed_y >= 0.0 {
+                    return None;
+                }
+                Some(WaterSample {
+                    surface_y: 0.0,
+                    bed_y,
+                    depth: -bed_y,
+                    palette: Palette::Clear,
+                    swimmable: true,
+                })
+            }
+            MapId::Chimera => {
+                let bed_y = terrain_height(xz.x, xz.y);
+                if bed_y >= 0.0 {
+                    return None;
+                }
+                Some(WaterSample {
+                    surface_y: 0.0,
+                    bed_y,
+                    depth: -bed_y,
+                    palette: Palette::Turbid,
+                    swimmable: true,
+                })
+            }
+            MapId::Amoeba => {
+                let bed_y = terrain_height(xz.x, xz.y);
+                if bed_y >= 0.0 {
+                    return None;
+                }
+                Some(WaterSample {
+                    surface_y: 0.0,
+                    bed_y,
+                    depth: -bed_y,
+                    palette: Palette::Clear,
+                    swimmable: true,
+                })
+            }
+            MapId::Devonian => {
+                let bed_y = terrain_height(xz.x, xz.y);
+                Some(WaterSample {
+                    surface_y: 0.0,
+                    bed_y,
+                    depth: (0.0 - bed_y).max(0.0),
+                    palette: Palette::Clear,
+                    swimmable: true,
+                })
+            }
+            _ => None,
+        }
+    }
+
+    /// Water sample and submersion depth (`surface_y - at.y`) when `at` is underwater above the bed.
+    pub fn submersion(&self, at: Vec3) -> Option<(WaterSample, f32)> {
+        let sample = self.water_sample(Vec2::new(at.x, at.z))?;
+        if at.y < sample.surface_y && at.y >= sample.bed_y - 0.15 {
+            Some((sample, sample.surface_y - at.y))
+        } else {
+            None
+        }
+    }
+
     fn resolve_object(&self, mut pos: Vec2, radius: f32, reach: f32) -> Vec2 {
         // Two relaxation passes keep corner sliding silky smooth.
         for _ in 0..2 {
@@ -1274,7 +1451,7 @@ impl World {
     pub fn clear_of_walls(&self, mut pos: Vec2, radius: f32) -> Vec2 {
         let cur = pos;
         self.near(cur, radius, |c| pos = c.resolve_circle_xz(pos, radius));
-        let limit = Vec2::splat(self.arena_half_size - radius);
+        let limit = Vec2::splat(if self.city.is_some() { self.walk_half } else { self.arena_half_size } - radius);
         pos.clamp(-limit, limit)
     }
 
@@ -2015,5 +2192,48 @@ fn add_hive_dressing(props: &mut Vec<StaticProp>) {
             p.center.y += 2.5 * s;
             p.radius = 5.2 * s;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::game::custom::water::Palette;
+    use crate::game::models::{set_ground_profile, GroundProfile};
+
+    #[test]
+    fn water_sample_carrier_sea_is_swimmable_and_deck_is_dry() {
+        set_ground_profile(GroundProfile::Carrier);
+        let world = World::generate(MapId::Carrier);
+        assert!(world.water_sample(Vec2::ZERO).is_none(), "carrier flight deck should be dry");
+        let sea = world.water_sample(Vec2::new(60.0, 0.0)).expect("open sea around carrier should have water");
+        assert!(sea.swimmable);
+        assert_eq!(sea.surface_y, 0.0);
+        assert!(sea.depth > 10.0, "expected deep sea, got {}", sea.depth);
+        assert_eq!(sea.palette, Palette::Atlantic);
+        let (sub, depth) = world.submersion(Vec3::new(60.0, -2.5, 0.0)).expect("underwater point should be submerged");
+        assert_eq!(sub.palette, Palette::Atlantic);
+        assert!((depth - 2.5).abs() < 1e-3);
+        assert!(world.submersion(Vec3::new(60.0, 0.5, 0.0)).is_none(), "above sea level should not be submerged");
+    }
+
+    #[test]
+    fn water_sample_earth_outpost_is_none() {
+        set_ground_profile(GroundProfile::Rolling);
+        let world = World::generate(MapId::EarthOutpost);
+        assert!(world.water_sample(Vec2::ZERO).is_none());
+        assert!(world.submersion(Vec3::new(0.0, -1.0, 0.0)).is_none());
+    }
+
+    #[test]
+    fn water_sample_normandy_sea_is_swimmable_and_beach_is_dry() {
+        set_ground_profile(GroundProfile::Normandy);
+        let world = World::generate(MapId::Normandy);
+        assert!(world.water_sample(Vec2::new(0.0, 0.0)).is_none(), "inland beach should be dry");
+        let sea = world.water_sample(Vec2::new(0.0, -130.0)).expect("Normandy sea should have water");
+        assert!(sea.swimmable);
+        assert_eq!(sea.surface_y, 0.0);
+        assert!(sea.bed_y < -1.0 && sea.depth > 1.0, "expected swimmable sea depth, got {sea:?}");
+        assert_eq!(sea.palette, Palette::Atlantic);
     }
 }

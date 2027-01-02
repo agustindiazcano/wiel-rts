@@ -953,13 +953,27 @@ impl Player {
             return self.travel_floors(dt, next, feet, world);
         }
         if !self.airborne && self.height <= 0.0 {
-            self.position = world.leave_hulls(world.resolve_circle(next, self.radius), self.radius, feet);
+            self.position = world.leave_hulls(world.resolve_circle_swimmable(next, self.radius, f32::NEG_INFINITY), self.radius, feet);
+            let new_base = terrain_height(self.position.x, self.position.y);
+            if new_base < feet - 0.65 && world.water_sample(self.position).is_some_and(|w| w.swimmable) {
+                // Stepped off a high edge (e.g. aircraft carrier deck) into water: fall under gravity.
+                self.takeoff = feet;
+                self.airborne = true;
+                self.climb = 0.0;
+                self.height = feet - new_base;
+            }
             return;
         }
         let reach = feet + if self.airborne { Self::TUCK } else { 0.05 };
-        self.position = world.leave_hulls(world.resolve_circle_above(next, self.radius, reach), self.radius, reach);
+        self.position = world.leave_hulls(world.resolve_circle_swimmable(next, self.radius, reach), self.radius, reach);
         let base = terrain_height(self.position.x, self.position.y);
-        let (ground, roof) = (world.support(self.position, reach), world.hull_roof(self.position, reach));
+        let water_floor = world
+            .water_sample(self.position)
+            .filter(|w| w.swimmable && w.depth >= 0.85)
+            .map(|w| w.bed_y);
+        let ground = world.support(self.position, reach);
+        let ground = water_floor.map_or(ground, |bed| if (ground - base).abs() < 0.05 { bed.min(ground) } else { ground });
+        let roof = world.hull_roof(self.position, reach);
         let support = roof.map_or(ground, |r| r.1.max(ground));
         let perch = roof.filter(|r| r.1 >= ground).map(|r| r.0);
         if self.airborne {
@@ -969,56 +983,91 @@ impl Player {
                 self.land();
                 (self.height, self.perch) = (support - base, perch);
             } else {
-                self.height = (feet - base).max(0.0);
+                let min_height = water_floor.map_or(0.0, |bed| (bed - base).min(0.0));
+                self.height = (feet - base).max(min_height);
             }
         } else if support < feet - 0.05 {
             // Walked off the edge
             self.takeoff = feet;
             self.airborne = true;
             self.climb = 0.0;
-            self.height = (feet - base).max(0.0);
+            let min_height = water_floor.map_or(0.0, |bed| (bed - base).min(0.0));
+            self.height = (feet - base).max(min_height);
         } else {
             (self.height, self.perch) = (support - base, perch);
         }
     }
 
-    /// Water in a made map can hold the soldier above its terrain and allow a controlled dive.
-    fn swim(&mut self, dt: f32, movement: Vec2, vertical: f32, world: &World) -> bool {
-        let Some(made) = &world.made else { return false };
-        let feet = self.feet();
-        if self.perch.is_some() || world.indoors(feet) {
+    /// Water on any swimmable map holds the soldier above its bed and allows surface swimming and diving.
+    fn swim(&mut self, dt: f32, movement: Vec2, vertical: f32, sprint: bool, world: &World) -> bool {
+        if self.perch.is_some() || world.map_id == MapId::Devonian {
             return false;
         }
-        let surface = |p: Vec2| {
-            let bed = terrain_height(p.x, p.y);
-            made.plan.water_at(p, bed).filter(|s| s.level - bed > 1.1 && feet.y < s.level - 0.60)
+        let feet = self.feet();
+        if world.indoors(feet) {
+            return false;
+        }
+        const SWIM_MIN_DEPTH: f32 = 0.85;
+        let can_swim_at = |p: Vec2| {
+            world.water_sample(p).filter(|w| {
+                w.swimmable
+                    && w.depth >= SWIM_MIN_DEPTH
+                    && (feet.y < w.surface_y - 0.55
+                        || (self.airborne && feet.y < w.surface_y)
+                        || (!self.airborne && feet.y <= w.surface_y + 0.05))
+            })
         };
-        let next = world.clear_of_walls(self.position + movement * (2.8 * dt), self.radius);
-        let (at, level) = if let Some(water) = surface(next) {
-            (next, water.level)
-        } else if let Some(water) = surface(self.position) {
-            if world.walkable(next) && terrain_height(next.x, next.y) <= feet.y + 0.45 {
+        let sprinting = sprint && self.breath.can_sprint() && movement.length_squared() > 0.01 && vertical >= 0.0;
+        let speed = if vertical < 0.0 {
+            2.5
+        } else if sprinting {
+            3.4
+        } else {
+            2.8
+        };
+        let next = world.clear_of_walls(self.position + movement * (speed * dt), self.radius);
+        let (at, water) = if let Some(water) = can_swim_at(next) {
+            (next, water)
+        } else if let Some(water) = can_swim_at(self.position) {
+            let shore_y = terrain_height(next.x, next.y);
+            let shallow_or_dry = world
+                .water_sample(next)
+                .map_or(true, |w| !w.swimmable || w.depth < SWIM_MIN_DEPTH);
+            if shallow_or_dry && shore_y <= water.surface_y + 0.55 && shore_y <= feet.y + 1.45 {
                 self.position = next;
                 self.land();
                 return true;
             }
-            (self.position, water.level)
+            (self.position, water)
         } else {
             return false;
         };
-        let bed = terrain_height(at.x, at.y);
-        let neutral = (level - 1.25).max(bed);
-        let y = if vertical == 0.0 {
-            feet.y + (neutral - feet.y).clamp(0.0, 1.65 * dt)
+        let base = terrain_height(at.x, at.y);
+        let floor = water.bed_y + 0.25;
+        let surface_feet = (water.surface_y - 1.25).max(water.bed_y);
+        let max_feet = (water.surface_y - 0.75).max(water.bed_y);
+        let start_y = if self.airborne && self.climb < -2.0 {
+            // Splash dive momentum when plunging into water from a height (e.g. carrier flight deck).
+            (feet.y + self.climb.clamp(-12.0, 0.0) * 0.10).clamp(floor.min(max_feet), max_feet)
         } else {
-            feet.y + vertical * 2.4 * dt
+            feet.y
+        };
+        let y = if vertical == 0.0 {
+            if start_y < surface_feet {
+                start_y + (surface_feet - start_y).clamp(0.0, 1.65 * dt)
+            } else {
+                start_y + (surface_feet - start_y).clamp(-2.0 * dt, 0.0)
+            }
+        } else {
+            start_y + vertical * 2.4 * dt
         };
         self.velocity = (at - self.position) / dt.max(0.001);
         self.position = at;
         self.land();
-        self.height = y.clamp(bed, (level - 0.75).max(bed)) - bed;
+        let clamped_y = y.clamp(floor.min(max_feet), max_feet);
+        self.height = clamped_y - base;
         self.stance = Stance::Standing;
-        self.is_sprinting = false;
+        self.is_sprinting = sprinting;
         self.dash_timer = 0.0;
         true
     }
@@ -1272,7 +1321,7 @@ impl Player {
         let ascend = input.is_key_down(KeyCode::Space);
         let descend = input.is_key_down(KeyCode::ControlLeft) || input.is_key_down(KeyCode::ControlRight);
         let swimming = drive.is_none() && self.grab.is_none() && !crawls
-            && self.swim(dt, move_input, ascend as u8 as f32 - descend as u8 as f32, world);
+            && self.swim(dt, move_input, ascend as u8 as f32 - descend as u8 as f32, run, world);
 
         if !swimming && input.is_key_just_pressed(KeyCode::Space) && drive.is_none() {
             if crawls {
@@ -1922,5 +1971,42 @@ mod tests {
             walk(&mut p, &world, &camera, Vec2::X);
         }
         assert!(!p.airborne && p.height == 0.0 && p.position.x > lane.max.x);
+    }
+
+    #[test]
+    fn jumps_off_carrier_deck_into_swimming_and_diving() {
+        set_ground_profile(GroundProfile::Carrier);
+        let world = World::generate(MapId::Carrier);
+        let mut camera = TacticalCamera::new(1.6);
+        camera.yaw = std::f32::consts::FRAC_PI_2;
+        let mut p = Player::new();
+        p.position = Vec2::new(-23.0, 40.0);
+        let mut input = InputState::new();
+        input.handle_key(KeyCode::KeyW, true);
+        // Walk off the starboard edge (-X < -24.0) and fall into the sea.
+        for _ in 0..180 {
+            p.update(DT, &input, &camera, &world, None, None);
+            input.end_frame();
+        }
+        assert!(p.position.x < -25.0, "expected player off carrier deck, got {}", p.position);
+        assert!(!p.airborne && p.world_pos().y < -0.5, "expected player swimming in sea, got y={} airborne={}", p.world_pos().y, p.airborne);
+        let surface_y = p.world_pos().y;
+        // Dive underwater with Ctrl.
+        input.handle_key(KeyCode::ControlLeft, true);
+        for _ in 0..60 {
+            p.update(DT, &input, &camera, &world, None, None);
+            input.end_frame();
+        }
+        let dived_y = p.world_pos().y;
+        assert!(dived_y < surface_y - 1.5, "expected player to dive deeper: surface={surface_y}, dived={dived_y}");
+        assert!(world.submersion(p.eye_world_pos()).is_some(), "expected eye underwater after diving");
+        // Ascend back toward the surface with Space.
+        input.handle_key(KeyCode::ControlLeft, false);
+        input.handle_key(KeyCode::Space, true);
+        for _ in 0..60 {
+            p.update(DT, &input, &camera, &world, None, None);
+            input.end_frame();
+        }
+        assert!(p.world_pos().y > dived_y + 1.5, "expected player to ascend: dived={dived_y}, now={}", p.world_pos().y);
     }
 }
