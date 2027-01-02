@@ -31,6 +31,10 @@ Proposed, not implemented. See [vehicles, equipment and controls](docs/GAMEPLAY_
 - [ ] Review building slices B01/B02 (repair and supply), C01 (parking garage), C02 (logistics center), C07/E01/E02 (local power and doors), C14/B09 (containment wing and airlock), B11/E04 (extraction).
 - [ ] Promote only chosen candidates into the sequenced execution plan, with measured baseline, scope and CI evidence. Other entries remain proposals.
 
+## Water quality, seabed and underwater (2027-01-02)
+
+- [ ] Review [the plan](docs/WATER_QUALITY_AND_SEABED_PLAN.md) (tiers per preset, budgets, seabed, underwater view). Start with Phase 0: captures and timings.
+
 ## Devonian Reef & Classic Post-FX Plan (2027-01-02)
 
 - [x] Remodel and retexture playable *Dunkleosteus terrelli* with custom 512×512 procedural PBR maps (osteoderm dermal armor with bone sutures, wet countershaded marine skin, ivory shearing fang-blades, recessed amber eyes, pelvic fins, and heterocercal tail) in `src/game/models/devonian_pbr.rs` and `src/game/models/devonian.rs`.
