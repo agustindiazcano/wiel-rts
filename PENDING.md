@@ -24,6 +24,10 @@ Proposed, not implemented. See [vehicles, equipment and controls](docs/GAMEPLAY_
 - [ ] Update the published engine pin after the renderer API is released. The local preview uses the Cargo patch with the `local-water-optics` feature.
 - [ ] Measure the refraction cost on a fixed route and resolution. Extend underwater rendering with surface-exit integration and sky tint.
 - [ ] Implement wakes, splashes and wetness as a separate stage. See [the water rendering plan](docs/WATER_RENDERING.md).
+- [ ] Reproduce the editor report that sea style and transparency changes are ineffective. Verify immediate updates for the global sea and selected lakes, and preserve them through undo/redo and save/reopen. Expose separate clarity, reflection, refraction and wave controls.
+- [ ] Improve the visible shoreline and foam transition before adding more presets. Compare shallow, steep and elevated banks with fixed cameras in High and Toaster.
+- [ ] Add complete Atlantic ocean, Arctic sea with floating ice, and fully or partially frozen lake presets. Combine optics, waves and ice state as appropriate.
+- [ ] Add seeded procedural aquatic life, including fish schools and algae or kelp. Give each body habitat defaults, a disable option and editable groups and density.
 - [ ] Texture/VFX SOTA plan ([TEXTURE_DESIGN.md](docs/TEXTURE_DESIGN.md) P0–P12 with Tier tags; specs [03](docs/03_TEXTURE_DESIGN_PATCH_SECTIONS.md), [04](docs/04_VFX_PARTICLES_WEATHER_WETNESS_SOTA.md)): declare Tier (T1/T2/T3) per item at start per 03(e); register items here before implementing.
 
 ## Vegetation research
