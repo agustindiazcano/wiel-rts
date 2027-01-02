@@ -14,7 +14,7 @@ use wiel_engine::hud::Icon;
 use wiel_engine::input::InputState;
 use wiel_engine::memory::{CacheMode, MemoryBudget};
 use wiel_engine::ocean::OceanConfig;
-use wiel_engine::quality::{AaMode, CloudMode, ColorGrade, FroxelMode, GiMode, Quality, Tonemap};
+use wiel_engine::quality::{AaMode, CloudMode, ColorGrade, DofMode, FroxelMode, GiMode, LensFlareMode, Quality, ShockwaveMode, Tonemap};
 use wiel_engine::renderer::Renderer;
 use wiel_engine::types::GraphicsMode;
 
@@ -333,7 +333,6 @@ static SETTINGS: &[Setting] = &[
     // --- QUALITY & GEOMETRY ---
     setting!(Tab::Quality, "aniso", "TEXTURE FILTER", 1, Unit::Times, [1.0, 2.0, 4.0, 8.0, 16.0], anisotropy: u16, "SHARP GROUND WHEN SEEN AT AN ANGLE"),
     setting!(Tab::Quality, "relief", "SURFACE RELIEF (POM)", 2, parallax, "PARALLAX OCCLUSION DEPTH ON GROUND AND WALLS NEAR YOU"),
-    #[cfg(feature = "local-water-optics")]
     setting!(Tab::Quality, "pomsteps", "POM RAY STEPS", 1, Unit::Names(&["OFF", "LOW (8)", "HIGH (12)", "ULTRA (16)", "MAX (24)"]), [0.0, 8.0, 12.0, 16.0, 24.0], pom_steps: u32, "RAYMARCH SAMPLES FOR PARALLAX OCCLUSION RELIEF"),
     setting!(Tab::Quality, "pomshadow", "POM SELF-SHADOW", 1, pom_self_shadow, "HEIGHTFIELD SELF-SHADOWING ON ROCKS - BRICKS AND TRENCHES"),
     setting!(Tab::Quality, "detail", "SURFACE DETAIL", 1, surface_detail, "MACRO BREAKUP FROM AFAR AND FINE GRAIN UP CLOSE"),
@@ -388,7 +387,6 @@ static SETTINGS: &[Setting] = &[
     setting!(Tab::Lighting, "smokeshadow", "SMOKE SHADOWS", 0, smoke_shadows, "SOFT ANALYTICAL SHADOWS CAST BY DENSE SMOKE PLUMES ONTO GROUND"),
     // --- WATER & ATMOSPHERE ---
     setting!(Tab::Water, "fftocean", "FFT OCEAN & CAUSTICS", 2, fft_ocean, "3-CASCADE JONSWAP/TMA GPU FFT WAVES - JACOBIAN FOAM AND RGB CAUSTICS"),
-    #[cfg(feature = "local-water-optics")]
     setting!(Tab::Water, "waterrefraction", "WATER REFRACTION", 2, water_refraction, "BENDS THE CURRENT OPAQUE SCENE AT WATER SURFACES WITH AN OPTICAL PALETTE"),
     setting!(Tab::Water, "wet", "WET GROUND", 1, wet_surfaces, "PUDDLES AND POROSITY DARKENING ON WET MAPS AND RAIN"),
     setting!(Tab::Water, "ripples", "WET RIPPLES & SHEEN", 1, wet_ripples, "ANIMATED RAINDROP RINGS IN PUDDLES AND WET SHEEN ON UNITS"),
@@ -431,7 +429,6 @@ static SETTINGS: &[Setting] = &[
         },
     },
     setting!(Tab::Water, "shafts", "LIGHT SHAFTS", 2, Unit::Names(&["OFF", "LOW", "MEDIUM", "HIGH", "OVERDRIVE"]), [0.0, 6.0, 12.0, 20.0, 32.0], light_shafts: u32, "STBN-JITTERED VOLUMETRIC SUNBEAMS THROUGH THE AIR"),
-    setting!(Tab::Water, "heathaze", "HEAT HAZE & SHOCKWAVES", 0, heat_haze, "THERMAL AIR REFRACTION AROUND FIRES - BLASTS AND VTOL JETS"),
     setting!(Tab::Water, "smokesheets", "SIMULATED EXPLOSIONS", 1, smoke_sheets, "EXPLOSIONS AND FIRES FROM A GAS SIMULATION. OFF GOES BACK TO SOFT PUFFS"),
     setting!(Tab::Water, "snow", "SNOW AND ICE", 1, snow_ice, "WIND RIPPLES - GLINTS AND SNOW ON THE ROCKS. CRACKS AND BUBBLES INSIDE THE ICE"),
     // --- POST-FX & COLOR ---
@@ -493,13 +490,95 @@ static SETTINGS: &[Setting] = &[
     },
     setting!(Tab::PostFx, "autoexp", "AUTO EXPOSURE", 0, auto_exposure, "LIFTS DARK INTERIORS AND TAMES BRIGHT GLARE AUTOMATICALLY"),
     setting!(Tab::PostFx, "exposure", "EXPOSURE", 0, Unit::Percent, [0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.35, 1.5, 1.75], exposure: f32, "BRIGHTNESS OF THE IMAGE"),
-    #[cfg(feature = "local-water-optics")]
     setting!(Tab::PostFx, "gamma", "DISPLAY GAMMA", 0, Unit::Percent, [0.8, 0.85, 0.9, 0.95, 1.0, 1.05, 1.1, 1.15, 1.25], gamma: f32, "DISPLAY BRIGHTNESS CALIBRATION"),
     setting!(Tab::PostFx, "contrast", "CONTRAST", 0, Unit::Percent, [0.85, 0.9, 0.95, 1.0, 1.06, 1.08, 1.12, 1.2, 1.25], contrast: f32, "DIFFERENCE BETWEEN LIGHT AND DARK"),
     setting!(Tab::PostFx, "color", "SATURATION", 0, Unit::Percent, [0.0, 0.5, 0.75, 0.9, 1.0, 1.08, 1.12, 1.15, 1.25, 1.4], saturation: f32, "STRENGTH OF THE COLORS"),
-    setting!(Tab::PostFx, "bloom", "BLOOM", 1, Unit::Names(&["OFF", "LOW", "MEDIUM", "HIGH"]), [0.0, 4.0, 5.0, 6.0], bloom_levels: u32, "ENERGY-CONSERVING HDR GLOW AROUND BRIGHT LIGHTS"),
+    Setting {
+        tab: Tab::PostFx,
+        key: "bloom",
+        label: "BLOOM",
+        hint: "ENERGY-CONSERVING HDR GLOW (CONVOLUTION = OVERDRIVE FFT DIFFRACTION)",
+        cost: 1,
+        unit: Unit::Names(&["OFF", "LOW", "MEDIUM", "HIGH", "CONVOLUTION"]),
+        values: &[0.0, 4.0, 5.0, 6.0, 7.0],
+        get: |q| {
+            if q.quality.bloom_convolution && q.quality.bloom_levels > 0 {
+                7.0
+            } else {
+                q.quality.bloom_levels as f32
+            }
+        },
+        set: |q, v| {
+            if v >= 6.5 {
+                q.quality.bloom_levels = 6;
+                q.quality.bloom_convolution = true;
+            } else {
+                q.quality.bloom_levels = v as u32;
+                q.quality.bloom_convolution = false;
+            }
+        },
+    },
     setting!(Tab::PostFx, "halation", "FILM HALATION", 0, Unit::Percent, [0.0, 0.25, 0.35, 0.45, 0.55, 0.8], halation: f32, "WARM CINEMA BACK-SCATTER AROUND EXPLOSIONS AND NEON"),
     setting!(Tab::PostFx, "blur", "MOTION BLUR", 1, Unit::Percent, [0.0, 0.25, 0.35, 0.4, 0.5, 0.75], motion_blur: f32, "SHUTTER TRAIL WHEN THE CAMERA MOVES"),
+    Setting {
+        tab: Tab::PostFx,
+        key: "dof",
+        label: "DEPTH OF FIELD",
+        hint: "BOKEH BACKGROUND BLUR WHEN AIMING - IN CINEMATICS OR CONTINUOUSLY",
+        cost: 2,
+        unit: Unit::Names(&["OFF", "ADS", "CINEMATIC", "FULL"]),
+        values: &[0.0, 1.0, 2.0, 3.0],
+        get: |q| q.quality.dof as u32 as f32,
+        set: |q, v| {
+            q.quality.dof = match v as u32 {
+                1 => DofMode::Ads,
+                2 => DofMode::Cinematic,
+                3 => DofMode::Full,
+                _ => DofMode::Off,
+            };
+        },
+    },
+    setting!(Tab::PostFx, "dof_strength", "DOF APERTURE", 0, Unit::Percent, [0.25, 0.5, 0.75, 1.0, 1.25, 1.5], dof_strength: f32, "DEPTH OF FIELD BLUR RADIUS AND SHALLOW FOCUS INTENSITY"),
+    Setting {
+        tab: Tab::PostFx,
+        key: "lens_flare",
+        label: "LENS FLARE",
+        hint: "OPTICAL SUN GHOSTS - ANAMORPHIC STREAKS AND LENS DIRT",
+        cost: 1,
+        unit: Unit::Names(&["OFF", "SUBTLE", "CINEMATIC", "ANAMORPHIC"]),
+        values: &[0.0, 1.0, 2.0, 3.0],
+        get: |q| q.quality.lens_flare as u32 as f32,
+        set: |q, v| {
+            q.quality.lens_flare = match v as u32 {
+                1 => LensFlareMode::Subtle,
+                2 => LensFlareMode::Cinematic,
+                3 => LensFlareMode::Anamorphic,
+                _ => LensFlareMode::Off,
+            };
+        },
+    },
+    setting!(Tab::PostFx, "chroma", "CHROMATIC ABERRATION", 0, Unit::Percent, [0.0, 0.25, 0.5, 1.0], chroma: f32, "SUBTLE RGB PRISM FRINGE AT SCREEN EDGES AND BLAST IMPACTS"),
+    setting!(Tab::PostFx, "lens_drops", "LENS DROPLETS", 1, lens_drops, "WATER DROPLETS ON SURFACING - RAIN STREAKS AND COMBAT SPLATTER"),
+    setting!(Tab::PostFx, "heat_haze", "HEAT & WATER HAZE", 1, heat_haze, "THERMAL SHIMMER OVER FIRE - EXHAUST AND UNDERWATER REFRACTION"),
+    Setting {
+        tab: Tab::PostFx,
+        key: "shockwave",
+        label: "IMPACT & SHOCKWAVE BLUR",
+        hint: "RADIAL BLAST BLUR AND PRESSURE-WAVE DISTORTION NEAR EXPLOSIONS",
+        cost: 0,
+        unit: Unit::Names(&["OFF", "LOW", "HIGH"]),
+        values: &[0.0, 1.0, 2.0],
+        get: |q| q.quality.shockwave as u32 as f32,
+        set: |q, v| {
+            q.quality.shockwave = match v as u32 {
+                1 => ShockwaveMode::Low,
+                2 => ShockwaveMode::High,
+                _ => ShockwaveMode::Off,
+            };
+        },
+    },
+    setting!(Tab::PostFx, "lens_warp", "VISOR LENS DISTORTION", 0, lens_warp, "SUBTLE BARREL CURVATURE ON BODYCAM AND TACTICAL OPTICS"),
+    setting!(Tab::PostFx, "dither", "ANTI-BANDING DITHER", 0, dither, "ELIMINATES COLOR BANDING IN DEEP WATER AND NIGHT SKIES"),
     setting!(Tab::PostFx, "vignette", "VIGNETTE", 0, Unit::Percent, [0.0, 0.5, 0.8, 1.0, 1.5, 2.0], vignette: f32, "DARKER CORNERS OF THE SCREEN"),
     setting!(Tab::PostFx, "grain", "FILM GRAIN", 0, Unit::Percent, [0.0, 0.25, 0.5, 1.0], grain: f32, "NOISE OF A FILM CAMERA"),
     // --- PERFORMANCE ---
@@ -820,6 +899,8 @@ impl Graphics {
             + if q.reflections > 0 { 24 } else { 0 }
             + if q.far_shadows { 32 } else { 0 }
             + if q.impostors { 32 } else { 0 }
+            + if q.dof != DofMode::Off { 12 } else { 0 }
+            + if q.bloom_convolution { 8 } else { 0 }
     }
 
     pub fn choose(&mut self, level: Level) {
@@ -929,6 +1010,10 @@ impl Graphics {
             self.quality.aa = if value > 0.5 { AaMode::Taa } else { AaMode::Off };
             self.quality.taa = value > 0.5;
             return true;
+        }
+        // Backwards compatibility for legacy `heathaze 0|1` lines in `graphics.txt` or scripts.
+        if key == "heathaze" {
+            return self.set("heat_haze", value);
         }
         let Some(s) = SETTINGS.iter().find(|s| s.key == key) else { return false };
         if !Self::is_machine_setting(key) {
@@ -1050,6 +1135,7 @@ impl Graphics {
             scene_quality.exposure *= 0.93;
             scene_quality.local_probes = false;
             scene_quality.bloom_levels = 0;
+            scene_quality.bloom_convolution = false;
             // The post pass needs a real bloom texture for film halation.
             scene_quality.halation = 0.0;
         }
@@ -1623,5 +1709,60 @@ mod tests {
         reloaded.read(&g.text());
         assert_eq!(reloaded.level(), Level::Toaster);
         assert_eq!((reloaded.window_mode, reloaded.resolution, reloaded.vsync, reloaded.fps_limit), (WindowMode::Borderless, 5, VsyncMode::Off, 60));
+    }
+
+    #[test]
+    fn classic_postfx_settings_round_trip_and_preserve_presets() {
+        for level in [Level::Toaster, Level::Classic] {
+            let mut g = Graphics::default();
+            g.choose(level);
+            let q = g.quality();
+            assert_eq!(q.dof, DofMode::Off, "{level:?}");
+            assert_eq!(q.lens_flare, LensFlareMode::Off, "{level:?}");
+            assert_eq!(q.chroma, 0.0, "{level:?}");
+            assert!(!q.lens_drops, "{level:?}");
+            assert!(!q.heat_haze, "{level:?}");
+            assert_eq!(q.shockwave, ShockwaveMode::Off, "{level:?}");
+            assert!(!q.lens_warp, "{level:?}");
+            assert!(!q.dither, "{level:?}");
+            assert!(!q.bloom_convolution, "{level:?}");
+        }
+
+        let mut g = Graphics::default();
+        g.choose(Level::High);
+        assert!(g.set("dof", 3.0));
+        assert!(g.set("dof_strength", 1.25));
+        assert!(g.set("lens_flare", 3.0));
+        assert!(g.set("chroma", 1.0));
+        assert!(g.set("lens_drops", 1.0));
+        assert!(g.set("heat_haze", 1.0));
+        assert!(g.set("shockwave", 2.0));
+        assert!(g.set("lens_warp", 1.0));
+        assert!(g.set("dither", 1.0));
+        assert!(g.set("bloom", 7.0));
+
+        let q = g.quality();
+        assert_eq!(q.dof, DofMode::Full);
+        assert_eq!(q.dof_strength, 1.25);
+        assert_eq!(q.lens_flare, LensFlareMode::Anamorphic);
+        assert_eq!(q.chroma, 1.0);
+        assert!(q.lens_drops);
+        assert!(q.heat_haze);
+        assert_eq!(q.shockwave, ShockwaveMode::High);
+        assert!(q.lens_warp);
+        assert!(q.dither);
+        assert!(q.bloom_convolution);
+        assert_eq!(q.bloom_levels, 6);
+
+        let mut reloaded = Graphics::default();
+        reloaded.read(&g.text());
+        assert_eq!(reloaded.level(), Level::Custom);
+        assert_eq!(reloaded.quality(), g.quality());
+
+        // Legacy `heathaze` alias forwards to `heat_haze`
+        assert!(reloaded.set("heathaze", 0.0));
+        assert!(!reloaded.quality().heat_haze);
+        assert!(reloaded.set("heathaze", 1.0));
+        assert!(reloaded.quality().heat_haze);
     }
 }

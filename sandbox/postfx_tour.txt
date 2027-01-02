@@ -1,0 +1,87 @@
+# Classic Post-FX A/B visual verification tour across NEON SQUARE, DEVONIAN REEF, EFFECTS LAB, and TOWN.
+fixeddt 0.033333
+hud off
+
+# 1. NEON SQUARE: Classic parity, Lens Flare (Anamorphic), Chromatic Aberration, and OVERDRIVE FFT Convolution Bloom
+map neon
+cam pose 0 3.2 -18 0 2.5 8
+gfx photoreal
+frames 4
+screenshot sandbox/out/postfx_neon_classic.png
+
+gfx high
+gfx set lens_flare 0
+gfx set chroma 0
+gfx set bloom 6
+frames 5
+screenshot sandbox/out/postfx_neon_off.png
+
+gfx set lens_flare 3
+gfx set chroma 1
+gfx set bloom 7
+frames 5
+gfx info
+screenshot sandbox/out/postfx_neon_flare_chroma_fft.png
+
+# 2. DEVONIAN REEF: Underwater Refraction, Anti-Banding Dither, Bokeh DOF, and Surfacing Lens Water Droplets
+map devonian
+gfx high
+devonian site 0
+cam pose -17.5 -1.8 2.7 -13.8 -2.5 -1.4
+gfx set heat_haze 0
+gfx set dither 0
+gfx set dof 0
+frames 5
+screenshot sandbox/out/postfx_devonian_underwater_off.png
+
+gfx set heat_haze 1
+gfx set dither 1
+gfx set dof 3
+gfx set dof_strength 1.25
+frames 5
+screenshot sandbox/out/postfx_devonian_underwater_on.png
+
+# Transition from underwater camera to above-water surface to trigger lens water droplets
+gfx set lens_drops 1
+gfx set dof 0
+devonian surface
+cam pose -19.5 3.6 -8.0 -12.0 -0.8 4.0
+frames 3
+screenshot sandbox/out/postfx_devonian_surfacing_drops.png
+
+# 3. EFFECTS LAB: Radial/Shockwave Blur & Heat Haze A/B on live blast
+map fxlab
+gfx high
+cam pose 0 2.6 -14 0 1.6 4
+gfx set shockwave 0
+gfx set heat_haze 0
+gfx set chroma 0
+explode 0 1.2 4 2.2
+frames 8
+screenshot sandbox/out/postfx_fxlab_blast_off.png
+
+frames 25
+gfx set shockwave 2
+gfx set heat_haze 1
+gfx set chroma 1
+explode 0 1.2 4 2.2
+frames 8
+screenshot sandbox/out/postfx_fxlab_shockwave_on.png
+
+# 4. TOWN: Half-res Bokeh Depth of Field A/B + TOASTER parity
+map town
+gfx high
+cam pose 0 1.8 -14 0 1.6 10
+gfx set dof 0
+frames 5
+screenshot sandbox/out/postfx_town_dof_off.png
+
+gfx set dof 3
+gfx set dof_strength 1.25
+frames 5
+screenshot sandbox/out/postfx_town_dof_on.png
+
+gfx toaster
+frames 4
+screenshot sandbox/out/postfx_town_toaster.png
+stats

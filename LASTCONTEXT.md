@@ -3,6 +3,14 @@
 > **Last updated**: 2027-01-02
 > **Archived history**: Full log through 2026-12-31 (1,223 lines) archived in [docs/LASTCONTEXT_2026-12-31.md](docs/LASTCONTEXT_2026-12-31.md).
 
+## Classic Post-Processing & Lens Effects (`wiel-engine v0.1.35`, 2027-01-02)
+
+Implemented all three phases of [docs/CLASSIC_POSTFX_PLAN.md](docs/CLASSIC_POSTFX_PLAN.md) across `wiel-engine` (`v0.1.35`) and `wiel-rts`:
+- **Phase A (zero-pass composite in `post.wgsl`)**: Anti-Banding triangular-PDF Dithering (`dither`), radial Chromatic Aberration (`chroma` + blast/damage impulse), Optical Lens Distortion (`lens_warp` for bodycam, tactical visors, and exosuit), and Radial/Shockwave Blur (`shockwave` wired from `ordnance.rs`).
+- **Phase B (environmental & lens optics)**: Sparse refractive Lens Water/Rain/Blood Droplets (`lens_drops`, triggered on surfacing/breaching in `DEVONIAN REEF`, `AMOEBA`, and universal swim, rain, and combat hits), upgraded 8-emitter Heat Haze & Underwater Caustic Refraction (`heat_haze`), and Lens Flare / Anamorphic Streaks + Lens Dirt (`lens_flare`, reusing the bloom pyramid).
+- **Phase C (high-end optics)**: Half-resolution 16-tap Vogel-disk Bokeh Depth of Field (`dof` = `OFF/ADS/CINEMATIC/FULL` + `dof_strength`, auto-focusing on ADS raycast, cinematics, and *Dunkleosteus* in `DEVONIAN REEF`) and `OVERDRIVE` TDR-safe 256×256 radix-2 compute FFT Convolution Bloom (`bloom -> CONVOLUTION` in `fft_bloom.rs`/`fft_bloom.wgsl`, 64-invocation downlevel-safe workgroups).
+- **UI & Verification**: Wired all settings into `Tab::PostFx` in `src/game/graphics.rs` with GPU cost ratings, preset defaults (`LOW`..`OVERDRIVE`, keeping `TOASTER` and `PHOTOREAL (CLASSIC)` pixel-identical with zero extra passes/VRAM), and `graphics.txt` round-trip tests (9/9 passing). Verified via `sandbox/postfx_tour.txt` on Intel UHD Graphics 620 (Vulkan) across `NEON SQUARE`, `DEVONIAN REEF`, `EFFECTS LAB`, and `TOWN`.
+
 ## Editor Water Optics Default (`v0.1.34`) & Editor Camera WASD Fix (2027-01-02)
 
 Tagged and pushed `wiel-engine` `v0.1.34` (`31603de`), pinned `tag = "v0.1.34"` in `Cargo.toml`, and enabled `local-water-optics` in default features so all live editor water controls (palette, RGB channels, clarity, reflection, refraction, and per-lake waves) work in standard builds without a local engine patch. Fixed the frozen editor camera on entry from gameplay by calling `self.camera.update(dt)` in `Game::update_editor` (`src/game/mod.rs`) so `TacticalCamera`'s mode-switch transition (`blend_from`/`blend_t`) completes instead of freezing `eye_position()`, verified with regression test `editor_camera_moves_with_wasd_after_gameplay`. Built both `target/iter/wiel_rts.exe` and `target/iter/wiel_studio.exe`.
