@@ -1086,13 +1086,23 @@ pub fn build(s: &Shape, k: usize, out: &mut Floor) {
     }
 }
 
+#[cfg(feature = "local-water-optics")]
+pub(super) const FLOOR_POLISHED: u8 = wiel_engine::types::MAT_POLISHED_FLOOR;
+#[cfg(not(feature = "local-water-optics"))]
+pub(super) const FLOOR_POLISHED: u8 = wiel_engine::types::MAT_CONCRETE;
+
+#[cfg(feature = "local-water-optics")]
+pub(super) const FLOOR_WOOD_FINE: u8 = wiel_engine::types::MAT_WOOD_FINE;
+#[cfg(not(feature = "local-water-optics"))]
+pub(super) const FLOOR_WOOD_FINE: u8 = wiel_engine::types::MAT_WOOD;
+
 /// Unit cubes of each material, in the order of `Stuff`: color and size come from the instance.
 pub fn cube(stuff: Stuff) -> wiel_engine::types::MeshData {
-    use wiel_engine::types::{MAT_CLOTH, MAT_CONCRETE, MAT_PLAIN, MAT_WOOD};
+    use wiel_engine::types::{MAT_CLOTH, MAT_PLAIN};
     let mat = match stuff {
         Stuff::Plain | Stuff::Light | Stuff::Neon | Stuff::Void => MAT_PLAIN,
-        Stuff::Wood => MAT_WOOD,
-        Stuff::Stone => MAT_CONCRETE,
+        Stuff::Wood => FLOOR_WOOD_FINE,
+        Stuff::Stone => FLOOR_POLISHED,
         Stuff::Cloth => MAT_CLOTH,
     };
     let mut b = wiel_engine::mesh::builder::MeshBuilder::new(mat);
