@@ -9,7 +9,7 @@ use winit::dpi::{LogicalSize, PhysicalSize, Size};
 use winit::event::{DeviceEvent, DeviceId, ElementState, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::PhysicalKey;
-use winit::window::{CursorGrabMode, Window, WindowId};
+use winit::window::{CursorGrabMode, Fullscreen, Window, WindowId};
 
 use wiel_engine::frame_clock::FrameClock;
 use crate::game::models::build_all_meshes;
@@ -30,6 +30,46 @@ fn configure_assist(game: &Game, renderer: &mut Renderer, dt: f32) {
     };
     renderer.set_cpu_assist(forced, dt * 1000.0);
     renderer.use_static_occluders(!game.map_id().is_big_city());
+}
+
+/// Applies window mode, resolution, and VSync changes requested from `Esc -> SETTINGS -> GRAPHICS`.
+fn apply_display_settings(
+    window: &Window,
+    renderer: &mut Renderer,
+    mode: game::graphics::WindowMode,
+    res_idx: usize,
+    vsync: game::graphics::VsyncMode,
+) {
+    use game::graphics::{WindowMode, RESOLUTIONS};
+    let (rw, rh, _) = RESOLUTIONS.get(res_idx).copied().unwrap_or((0, 0, "NATIVE"));
+    match mode {
+        WindowMode::Windowed => {
+            window.set_fullscreen(None);
+            if rw > 0 && rh > 0 {
+                let _ = window.request_inner_size(PhysicalSize::new(rw, rh));
+            }
+        }
+        WindowMode::Borderless => {
+            window.set_fullscreen(Some(Fullscreen::Borderless(window.current_monitor())));
+        }
+        WindowMode::Fullscreen => {
+            let exclusive = window.current_monitor().and_then(|m| {
+                m.video_modes().find(|vm| {
+                    let s = vm.size();
+                    rw == 0 || (s.width == rw && s.height == rh)
+                })
+            });
+            if let Some(vm) = exclusive {
+                window.set_fullscreen(Some(Fullscreen::Exclusive(vm)));
+            } else {
+                window.set_fullscreen(Some(Fullscreen::Borderless(window.current_monitor())));
+            }
+        }
+    }
+    #[cfg(feature = "local-water-optics")]
+    renderer.set_vsync_mode(vsync as u8);
+    #[cfg(not(feature = "local-water-optics"))]
+    let _ = (renderer, vsync);
 }
 
 struct AppState {
@@ -82,6 +122,9 @@ impl ApplicationHandler for App {
             if let Some(file) = std::env::current_exe().ok().and_then(|p| Some(p.parent()?.join("graphics.txt"))) {
                 game.menu.graphics.load(file);
             }
+        }
+        if let Some((mode, res, vsync)) = game.menu.graphics.take_display_change() {
+            apply_display_settings(&window, &mut renderer, mode, res, vsync);
         }
         // `lv426`, `city`... start on that map. A game without arguments opens with the main menu.
         if let Some(map) = map_from_args() {
@@ -203,6 +246,9 @@ impl ApplicationHandler for App {
                     event_loop.exit();
                     return;
                 }
+                if let Some((mode, res, vsync)) = state.game.menu.graphics.take_display_change() {
+                    apply_display_settings(&state.window, &mut state.renderer, mode, res, vsync);
+                }
 
                 // Sync cursor lock/visibility for First-Person mode vs menus/3rd-person
                 let want_lock = state.game.wants_cursor_lock();
@@ -226,6 +272,13 @@ impl ApplicationHandler for App {
                     state.last_stats = state.game.render(&mut state.renderer);
                 }
                 let render_ms = t_render.elapsed().as_secs_f64() * 1000.0;
+                if state.game.menu.graphics.fps_limit > 0 {
+                    let target = std::time::Duration::from_secs_f64(1.0 / state.game.menu.graphics.fps_limit as f64);
+                    let spent = now.elapsed();
+                    if let Some(rem) = target.checked_sub(spent) {
+                        std::thread::sleep(rem);
+                    }
+                }
                 state.console.record_frame(dt, steady, update_ms as f32, render_ms as f32, &state.renderer, state.game.loading());
 
                 state.title_timer += dt;

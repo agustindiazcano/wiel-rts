@@ -23,6 +23,60 @@ use crate::game::ui::{self, AMBER, DIM, FAINT, GREEN, INK};
 /// Seconds before an unconfirmed extreme graphics change automatically reverts.
 const CONFIRM_SECS: u64 = 10;
 
+/// Window / fullscreen presentation mode.
+#[repr(u32)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Default)]
+pub enum WindowMode {
+    #[default]
+    Windowed = 0,
+    Borderless = 1,
+    Fullscreen = 2,
+}
+
+impl WindowMode {
+    fn from_u32(v: u32) -> Self {
+        match v {
+            1 => Self::Borderless,
+            2 => Self::Fullscreen,
+            _ => Self::Windowed,
+        }
+    }
+}
+
+/// Surface VSync / presentation mode.
+#[repr(u32)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Default)]
+pub enum VsyncMode {
+    #[default]
+    On = 0,
+    Adaptive = 1,
+    Off = 2,
+}
+
+impl VsyncMode {
+    fn from_u32(v: u32) -> Self {
+        match v {
+            1 => Self::Adaptive,
+            2 => Self::Off,
+            _ => Self::On,
+        }
+    }
+}
+
+/// Selectable display resolutions (`(0, 0)` keeps the native / current window size).
+pub const RESOLUTIONS: &[(u32, u32, &str)] = &[
+    (0, 0, "NATIVE"),
+    (960, 540, "960X540"),
+    (1280, 720, "1280X720"),
+    (1366, 768, "1366X768"),
+    (1600, 900, "1600X900"),
+    (1920, 1080, "1920X1080"),
+    (2560, 1440, "2560X1440"),
+    (3840, 2160, "3840X2160"),
+];
+const RESOLUTION_NAMES: &[&str] = &["NATIVE", "960X540", "1280X720", "1366X768", "1600X900", "1920X1080", "2560X1440", "3840X2160"];
+const RESOLUTION_VALUES: &[f32] = &[0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0];
+
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum Level {
     Toaster,
@@ -238,6 +292,8 @@ static SETTINGS: &[Setting] = &[
     setting!("halation", "FILM HALATION", 0, Unit::Percent, [0.0, 0.25, 0.35, 0.45, 0.55, 0.8], halation: f32, "WARM CINEMA BACK-SCATTER AROUND EXPLOSIONS AND NEON"),
     setting!("heathaze", "HEAT HAZE & SHOCKWAVES", 0, heat_haze, "THERMAL AIR REFRACTION AROUND FIRES - BLASTS AND VTOL JETS"),
     setting!("relief", "SURFACE RELIEF (POM)", 2, parallax, "PARALLAX OCCLUSION DEPTH ON GROUND AND WALLS NEAR YOU"),
+    #[cfg(feature = "local-water-optics")]
+    setting!("pomsteps", "POM RAY STEPS", 1, Unit::Names(&["OFF", "LOW (8)", "HIGH (12)", "ULTRA (16)", "MAX (24)"]), [0.0, 8.0, 12.0, 16.0, 24.0], pom_steps: u32, "RAYMARCH SAMPLES FOR PARALLAX OCCLUSION RELIEF"),
     setting!("pomshadow", "POM SELF-SHADOW", 1, pom_self_shadow, "HEIGHTFIELD SELF-SHADOWING ON ROCKS - BRICKS AND TRENCHES"),
     setting!("smokesheets", "SIMULATED EXPLOSIONS", 1, smoke_sheets, "EXPLOSIONS AND FIRES FROM A GAS SIMULATION. OFF GOES BACK TO SOFT PUFFS"),
     setting!("snow", "SNOW AND ICE", 1, snow_ice, "WIND RIPPLES - GLINTS AND SNOW ON THE ROCKS. CRACKS AND BUBBLES INSIDE THE ICE"),
@@ -297,6 +353,8 @@ static SETTINGS: &[Setting] = &[
         },
     },
     setting!("exposure", "EXPOSURE", 0, Unit::Percent, [0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.35, 1.5, 1.75], exposure: f32, "BRIGHTNESS OF THE IMAGE"),
+    #[cfg(feature = "local-water-optics")]
+    setting!("gamma", "DISPLAY GAMMA", 0, Unit::Percent, [0.8, 0.85, 0.9, 0.95, 1.0, 1.05, 1.1, 1.15, 1.25], gamma: f32, "DISPLAY BRIGHTNESS CALIBRATION"),
     setting!("contrast", "CONTRAST", 0, Unit::Percent, [0.85, 0.9, 0.95, 1.0, 1.06, 1.08, 1.12, 1.2, 1.25], contrast: f32, "DIFFERENCE BETWEEN LIGHT AND DARK"),
     setting!("color", "SATURATION", 0, Unit::Percent, [0.0, 0.5, 0.75, 0.9, 1.0, 1.08, 1.12, 1.15, 1.25, 1.4], saturation: f32, "STRENGTH OF THE COLORS"),
     setting!("vignette", "VIGNETTE", 0, Unit::Percent, [0.0, 0.5, 0.8, 1.0, 1.5, 2.0], vignette: f32, "DARKER CORNERS OF THE SCREEN"),
@@ -324,6 +382,64 @@ static SETTINGS: &[Setting] = &[
             q.quality.cache_mode = mode;
             q.budget = MemoryBudget::detect(mode);
         },
+    },
+    Setting {
+        key: "window_mode",
+        label: "DISPLAY MODE",
+        hint: "WINDOWED - BORDERLESS FULLSCREEN OR EXCLUSIVE FULLSCREEN",
+        cost: 0,
+        unit: Unit::Names(&["WINDOWED", "BORDERLESS", "FULLSCREEN"]),
+        values: &[0.0, 1.0, 2.0],
+        get: |q| q.window_mode as u32 as f32,
+        set: |q, v| {
+            let mode = WindowMode::from_u32(v as u32);
+            if q.window_mode != mode {
+                q.window_mode = mode;
+                q.display_dirty = true;
+            }
+        },
+    },
+    Setting {
+        key: "resolution",
+        label: "RESOLUTION",
+        hint: "WINDOW OR FULLSCREEN DISPLAY RESOLUTION (NATIVE KEEPS CURRENT)",
+        cost: 0,
+        unit: Unit::Names(RESOLUTION_NAMES),
+        values: RESOLUTION_VALUES,
+        get: |q| q.resolution as f32,
+        set: |q, v| {
+            let idx = (v as usize).min(RESOLUTIONS.len() - 1);
+            if q.resolution != idx {
+                q.resolution = idx;
+                q.display_dirty = true;
+            }
+        },
+    },
+    Setting {
+        key: "vsync",
+        label: "VSYNC",
+        hint: "ON (FIFO) PREVENTS TEARING. ADAPTIVE (MAILBOX). OFF (LOWEST LATENCY)",
+        cost: 0,
+        unit: Unit::Names(&["ON (FIFO)", "ADAPTIVE", "OFF"]),
+        values: &[0.0, 1.0, 2.0],
+        get: |q| q.vsync as u32 as f32,
+        set: |q, v| {
+            let mode = VsyncMode::from_u32(v as u32);
+            if q.vsync != mode {
+                q.vsync = mode;
+                q.display_dirty = true;
+            }
+        },
+    },
+    Setting {
+        key: "fps_limit",
+        label: "FPS LIMIT",
+        hint: "CAPS MAXIMUM FRAME RATE TO REDUCE HEAT AND FAN NOISE (OFF = UNLIMITED)",
+        cost: 0,
+        unit: Unit::Rate,
+        values: &[0.0, 30.0, 45.0, 60.0, 75.0, 90.0, 120.0, 144.0, 240.0],
+        get: |q| q.fps_limit as f32,
+        set: |q, v| q.fps_limit = v.max(0.0).round() as u32,
     },
 ];
 
@@ -398,6 +514,11 @@ pub struct Graphics {
     budget: MemoryBudget,
     pub gpu_culling: bool,
     pub leaves: f32,
+    pub window_mode: WindowMode,
+    pub resolution: usize,
+    pub vsync: VsyncMode,
+    pub fps_limit: u32,
+    display_dirty: bool,
     /// Counts the changes, for the click and to know what is not saved.
     pub changes: u32,
     saved: u32,
@@ -419,6 +540,11 @@ impl Default for Graphics {
             budget,
             gpu_culling: false,
             leaves: 0.0,
+            window_mode: WindowMode::Windowed,
+            resolution: 0,
+            vsync: VsyncMode::On,
+            fps_limit: 0,
+            display_dirty: false,
             changes: 0,
             saved: 0,
             page: None,
@@ -451,6 +577,14 @@ impl Graphics {
 
     pub fn is_advanced(&self) -> bool {
         self.level != Level::Toaster && self.quality.advanced
+    }
+
+    /// Returns any pending display/window change so `main.rs` can apply it to `winit` & `Renderer`.
+    pub fn take_display_change(&mut self) -> Option<(WindowMode, usize, VsyncMode)> {
+        self.display_dirty.then(|| {
+            self.display_dirty = false;
+            (self.window_mode, self.resolution, self.vsync)
+        })
     }
 
     fn is_extreme(level: Level, q: &Quality) -> bool {
@@ -509,11 +643,15 @@ impl Graphics {
         self.changes += 1;
     }
 
+    fn is_machine_setting(key: &str) -> bool {
+        matches!(key, "ramcache" | "gpucull" | "window_mode" | "resolution" | "vsync" | "fps_limit")
+    }
+
     fn turn(&mut self, setting: usize, up: bool, around: bool) {
         let s = &SETTINGS[setting];
         let prev = (self.level, self.quality, self.leaves);
-        if s.key == "ramcache" || s.key == "gpucull" {
-            // RAM cache and Hi-Z GPU culling are independent of GPU presets: keep current preset level untouched.
+        if Self::is_machine_setting(s.key) {
+            // Machine/display settings are independent of GPU presets: keep current preset level untouched.
             let (i, n) = (s.place(self), s.values.len());
             let next = match (up, around) {
                 (true, true) => (i + 1) % n,
@@ -555,7 +693,7 @@ impl Graphics {
             return true;
         }
         let Some(s) = SETTINGS.iter().find(|s| s.key == key) else { return false };
-        if key != "ramcache" && key != "gpucull" {
+        if !Self::is_machine_setting(key) {
             self.touch();
         } else {
             self.changes += 1;
@@ -581,6 +719,18 @@ impl Graphics {
             }
             if self.gpu_culling {
                 let _ = writeln!(out, "gpucull 1");
+            }
+            if self.window_mode != WindowMode::Windowed {
+                let _ = writeln!(out, "window_mode {}", self.window_mode as u32);
+            }
+            if self.resolution != 0 {
+                let _ = writeln!(out, "resolution {}", self.resolution);
+            }
+            if self.vsync != VsyncMode::On {
+                let _ = writeln!(out, "vsync {}", self.vsync as u32);
+            }
+            if self.fps_limit != 0 {
+                let _ = writeln!(out, "fps_limit {}", self.fps_limit);
             }
         }
         out
@@ -1010,5 +1160,21 @@ mod tests {
         // Broken files do no harm
         other.read("level nothing\nscale NaN\nscale 90\ngarbage\n\nao x\n");
         assert_eq!(other.quality().render_scale, 2.0);
+    }
+
+    #[test]
+    fn display_and_resolution_settings_persist_without_breaking_toaster() {
+        let mut g = Graphics::default();
+        g.choose(Level::Toaster);
+        assert!(g.set("window_mode", 1.0));
+        assert!(g.set("resolution", 5.0));
+        assert!(g.set("vsync", 2.0));
+        assert!(g.set("fps_limit", 60.0));
+        assert_eq!(g.level(), Level::Toaster);
+        assert_eq!(g.take_display_change(), Some((WindowMode::Borderless, 5, VsyncMode::Off)));
+        let mut reloaded = Graphics::default();
+        reloaded.read(&g.text());
+        assert_eq!(reloaded.level(), Level::Toaster);
+        assert_eq!((reloaded.window_mode, reloaded.resolution, reloaded.vsync, reloaded.fps_limit), (WindowMode::Borderless, 5, VsyncMode::Off, 60));
     }
 }
