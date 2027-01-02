@@ -460,6 +460,12 @@ pub struct Game {
     pub effects_lab: effects_lab::EffectsLab,
     pub amoeba: amoeba::AmoebaGame,
     devonian: devonian::Reef,
+    postfx_wet_lens: f32,
+    postfx_was_underwater: bool,
+    postfx_blood_lens: f32,
+    postfx_chroma_impulse: f32,
+    postfx_last_hp: f32,
+    postfx_last_elapsed: f32,
 }
 
 /// Pixels the mouse may travel and still count as a click (vs. a drag).
@@ -650,6 +656,12 @@ impl Game {
             effects_lab: effects_lab::EffectsLab::default(),
             amoeba: amoeba::AmoebaGame::default(),
             devonian: devonian::Reef::new(),
+            postfx_wet_lens: 0.0,
+            postfx_was_underwater: false,
+            postfx_blood_lens: 0.0,
+            postfx_chroma_impulse: 0.0,
+            postfx_last_hp: 100.0,
+            postfx_last_elapsed: 0.0,
         }
     }
 
@@ -684,6 +696,11 @@ impl Game {
     /// Rebuilds the battlefield for `map` and (on LV-426) plays the dropship insertion.
     pub fn switch_map(&mut self, map: MapId) {
         self.leave_front();
+        self.postfx_wet_lens = 0.0;
+        self.postfx_was_underwater = false;
+        self.postfx_blood_lens = 0.0;
+        self.postfx_chroma_impulse = 0.0;
+        self.postfx_last_hp = self.player.hp;
         crate::game::models::set_ground_profile(match map {
             MapId::NeonCity => crate::game::models::GroundProfile::City,
             MapId::Refinery => crate::game::models::GroundProfile::Refinery,
@@ -3179,11 +3196,101 @@ impl Game {
         let lit = look.lighting.flashlight > 0.0;
         look.lighting.fog_start += push;
         look.lighting.fog_end += push;
-        if view == wiel_engine::lighting::View::Eye && self.world.map_id != MapId::Devonian && self.world.valley.is_none() {
-            if let Some((water, depth)) = self.world.submersion(eye) {
+        let mut underwater_depth = 0.0f32;
+        if self.world.map_id == MapId::Devonian {
+            if eye.y < 0.0 {
+                underwater_depth = -eye.y;
+            }
+        } else if self.world.valley.is_some() {
+            if eye.y < 0.0 && !models::amoeba::in_nest(eye) {
+                underwater_depth = -eye.y;
+            }
+        } else if let Some((water, depth)) = self.world.submersion(eye) {
+            underwater_depth = depth;
+            if view == wiel_engine::lighting::View::Eye {
                 lighting::water_fog(&mut look.lighting, depth, water.palette.color(), water.palette.visibility());
             }
         }
+        // Update gameplay-driven optical post-FX state (surfacing droplets, rain, combat splatter, visor warp, DOF).
+        let fx_dt = (self.elapsed - self.postfx_last_elapsed).clamp(0.0, 0.25);
+        self.postfx_last_elapsed = self.elapsed;
+        let is_underwater = underwater_depth > 0.05;
+        if self.postfx_was_underwater && !is_underwater {
+            // Surfacing or breaching spikes lens water droplets and decays over ~3.5 seconds.
+            self.postfx_wet_lens = 1.0;
+        } else if is_underwater {
+            self.postfx_wet_lens = 0.0;
+        } else {
+            self.postfx_wet_lens = (self.postfx_wet_lens - fx_dt / 3.5).max(0.0);
+        }
+        self.postfx_was_underwater = is_underwater;
+        if self.player.alive && self.player.hp < self.postfx_last_hp - 1.0 {
+            let dmg = ((self.postfx_last_hp - self.player.hp) / 40.0).clamp(0.18, 1.0);
+            self.postfx_blood_lens = (self.postfx_blood_lens + dmg * 0.75).min(1.0);
+            self.postfx_chroma_impulse = (self.postfx_chroma_impulse + dmg * 0.85).min(1.0);
+        }
+        self.postfx_last_hp = self.player.hp;
+        let low_hp_floor = if self.player.alive && self.player.hp < 35.0 {
+            ((35.0 - self.player.hp) / 35.0) * 0.45
+        } else {
+            0.0
+        };
+        self.postfx_blood_lens = (self.postfx_blood_lens - fx_dt * 0.45).max(low_hp_floor);
+        self.postfx_chroma_impulse = (self.postfx_chroma_impulse - fx_dt * 2.8).max(0.0);
+        let roofed_eye = self.roofed(eye);
+        let map_rain = rain.max(if self.world.map_id == MapId::Blackstorm { self.storm.storm * 0.75 } else { 0.0 });
+        let lens_rain = if is_underwater || roofed_eye { 0.0 } else { map_rain.clamp(0.0, 1.0) };
+        let lens_warp_strength = if self.gear.camera.is_some() || self.gear.on != gear::Goggles::None || self.suit.on { 1.0 } else { 0.0 };
+        let (dof_focus_dist, dof_aperture) = {
+            let q_dof = renderer.quality().dof;
+            let ads = self.player.sights > 0.35 || lens < 0.9;
+            let view_dir = (target - eye).normalize_or(Vec3::Z);
+            match q_dof {
+                wiel_engine::DofMode::Off => (0.0, 0.0),
+                wiel_engine::DofMode::Ads => {
+                    if ads {
+                        let dist = self.world.trace(eye, view_dir, 120.0).map_or(28.0, |(t, _)| t.clamp(2.5, 120.0));
+                        (dist, 1.15 * self.player.sights.max(if lens < 0.9 { 1.0 } else { 0.0 }))
+                    } else {
+                        (0.0, 0.0)
+                    }
+                }
+                wiel_engine::DofMode::Cinematic => {
+                    if ads {
+                        let dist = self.world.trace(eye, view_dir, 120.0).map_or(28.0, |(t, _)| t.clamp(2.5, 120.0));
+                        (dist, 1.15 * self.player.sights.max(if lens < 0.9 { 1.0 } else { 0.0 }))
+                    } else if self.cinematic_active() {
+                        (eye.distance(target).clamp(2.5, 120.0), 0.90)
+                    } else if self.world.map_id == MapId::Devonian {
+                        (eye.distance(self.devonian.position).clamp(2.5, 80.0), 0.72)
+                    } else {
+                        (0.0, 0.0)
+                    }
+                }
+                wiel_engine::DofMode::Full => {
+                    if ads {
+                        let dist = self.world.trace(eye, view_dir, 120.0).map_or(28.0, |(t, _)| t.clamp(2.5, 120.0));
+                        (dist, 1.15 * self.player.sights.max(if lens < 0.9 { 1.0 } else { 0.0 }))
+                    } else if self.world.map_id == MapId::Devonian {
+                        (eye.distance(self.devonian.position).clamp(2.5, 80.0), 0.85)
+                    } else {
+                        let dist = self.world.trace(eye, view_dir, 120.0).map_or_else(|| eye.distance(target), |(t, _)| t).clamp(3.0, 120.0);
+                        (dist, 0.85)
+                    }
+                }
+            }
+        };
+        renderer.set_post_fx(wiel_engine::PostFxState {
+            chroma_impulse: self.postfx_chroma_impulse.max(self.ordnance.blast_chroma_impulse(eye)),
+            lens_warp_strength,
+            lens_wetness: self.postfx_wet_lens,
+            lens_rain,
+            lens_blood: self.postfx_blood_lens,
+            underwater_depth,
+            dof_focus_dist,
+            dof_aperture,
+            flare_occlusion: if roofed_eye || is_underwater { 0.0 } else { 1.0 },
+        });
         if let Some(made) = &self.world.made {
             renderer.set_ocean_config(Some(made.plan.ocean_config()));
         }

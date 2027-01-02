@@ -632,6 +632,23 @@ impl Ordnance {
         });
     }
 
+    /// Transient chromatic aberration boost (`0.0..=1.0`) from nearby active explosions.
+    pub fn blast_chroma_impulse(&self, eye: Vec3) -> f32 {
+        let mut peak = 0.0f32;
+        for b in &self.blasts {
+            if b.age < 0.45 {
+                let fade = (1.0 - b.age / 0.45).clamp(0.0, 1.0);
+                let dist = b.pos.distance(eye);
+                let reach = (b.size * 22.0).clamp(14.0, 65.0);
+                if dist < reach {
+                    let prox = (1.0 - dist / reach).clamp(0.0, 1.0);
+                    peak = peak.max(fade * fade * (0.35 + 0.65 * prox));
+                }
+            }
+        }
+        peak.clamp(0.0, 1.0)
+    }
+
     /// `zoomed` is a long lens far away: nothing is enlarged to stay visible.
     pub fn render(&mut self, renderer: &mut Renderer, zoomed: bool) {
         #[cfg(feature = "local-water-optics")]
@@ -662,6 +679,12 @@ impl Ordnance {
                 let radius = (b.size * 9.5).clamp(4.0, 18.0) * (0.30 + 0.70 * t.sqrt());
                 let strength = (1.1 + b.size * 0.35).min(1.85) * (1.0 - t) * (1.0 - t);
                 renderer.push_foliage_blast(b.pos, radius, strength);
+            }
+            if b.age < 0.55 {
+                let t = (b.age / 0.55).clamp(0.0, 1.0);
+                let radius = (b.size * 11.0).clamp(5.0, 24.0);
+                let strength = (0.85 + b.size * 0.35).min(1.4) * (1.0 - t) * (1.0 - t);
+                renderer.push_shockwave(b.pos, radius, strength, t);
             }
         }
         for b in self.gpu_bursts.drain(..) {
