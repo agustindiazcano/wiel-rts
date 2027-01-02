@@ -460,6 +460,14 @@ impl Land {
             tint = [0, 1, 2].map(|k| tint[k] + c[k] * share);
             slots[GROUND_MATERIALS.iter().position(|&m| m == g.material()).unwrap_or(0)] += share;
         }
+        // Dedicated engine surface shaders (`MAT_SNOW`, `MAT_ICE`, and POM `MAT_SAND`/`MAT_ASPHALT`).
+        if matches!(own, Ground::Snow | Ground::Ice) {
+            return Vertex::pack_full(at.to_array(), normal.to_array(), tint, 0, own.material());
+        }
+        #[cfg(feature = "local-water-optics")]
+        if matches!(own, Ground::Sand | Ground::RedSand | Ground::Asphalt) && much[own as usize] / total > 0.85 {
+            return Vertex::pack_full(at.to_array(), normal.to_array(), tint, 0, own.material());
+        }
         let first = (0..slots.len()).fold(0, |a, b| if slots[b] > slots[a] { b } else { a });
         let second = (0..slots.len()).filter(|&k| k != first).fold(None, |a: Option<usize>, b| if a.is_none_or(|a| slots[b] > slots[a]) { Some(b) } else { a }).unwrap_or(first);
         let share = slots[second] / (slots[first] + slots[second]);
@@ -571,8 +579,16 @@ impl Ground {
     pub fn material(self) -> u8 {
         match self {
             Self::Rock | Self::Gravel | Self::GigerBone | Self::CorrodedCrust | Self::BiolumBasalt => MAT_ROCK,
-            Self::Snow | Self::Ice | Self::PaleTissue => MAT_PLAIN,
-            Self::Concrete | Self::Asphalt => MAT_CONCRETE,
+            Self::Snow => MAT_SNOW,
+            Self::Ice => MAT_ICE,
+            Self::PaleTissue => MAT_PLAIN,
+            Self::Concrete => MAT_CONCRETE,
+            #[cfg(feature = "local-water-optics")]
+            Self::Asphalt => MAT_ASPHALT,
+            #[cfg(not(feature = "local-water-optics"))]
+            Self::Asphalt => MAT_CONCRETE,
+            #[cfg(feature = "local-water-optics")]
+            Self::Sand | Self::RedSand => MAT_SAND,
             Self::Lava => MAT_GLOW,
             Self::Alien
             | Self::EmeraldMembrane
@@ -721,7 +737,7 @@ mod tests {
     fn textures_mix_only_where_they_meet() {
         let mut land = Land::new(Size::Small, Shape::Flat, Ground::Grass, 3);
         let whole = land.whole();
-        land.alter(whole, |p, h, g| (h, if (p.x - p.y).abs() < 6.0 { Ground::Asphalt } else { g }));
+        land.alter(whole, |p, h, g| (h, if (p.x - p.y).abs() < 6.0 { Ground::Concrete } else { g }));
         let mesh = land.mesh(0, Season::Summer, 0.0, true);
         let mut mixed = 0;
         for v in &mesh.vertices {
@@ -733,6 +749,26 @@ mod tests {
             }
         }
         assert!(mixed > 300);
+    }
+
+    #[test]
+    fn snow_ice_and_pom_grounds_bind_dedicated_materials() {
+        assert_eq!(Ground::Snow.material(), MAT_SNOW);
+        assert_eq!(Ground::Ice.material(), MAT_ICE);
+        let snow_land = Land::new(Size::Small, Shape::Flat, Ground::Snow, 1);
+        let snow_mesh = snow_land.mesh(0, Season::Winter, 0.0, true);
+        assert!(snow_mesh.vertices.iter().all(|v| v.color[3] == MAT_SNOW));
+        let ice_land = Land::new(Size::Small, Shape::Flat, Ground::Ice, 1);
+        let ice_mesh = ice_land.mesh(0, Season::Winter, 0.0, true);
+        assert!(ice_mesh.vertices.iter().all(|v| v.color[3] == MAT_ICE));
+        #[cfg(feature = "local-water-optics")]
+        {
+            assert_eq!(Ground::Sand.material(), MAT_SAND);
+            assert_eq!(Ground::Asphalt.material(), MAT_ASPHALT);
+            let sand_land = Land::new(Size::Small, Shape::Flat, Ground::Sand, 1);
+            let sand_mesh = sand_land.mesh(0, Season::Summer, 0.0, true);
+            assert!(sand_mesh.vertices.iter().all(|v| v.color[3] == MAT_SAND));
+        }
     }
 
     #[test]
