@@ -282,8 +282,8 @@ impl AnimLab {
         self.time += sim_dt;
         for (k, &(_, scale, kind)) in CONTACT_LANES.iter().enumerate() {
             let (old_z, _) = creature_lane_position(old_time, k);
-            let (z, _) = creature_lane_position(self.time, k);
-            self.creature_lanes[k].advance(glam::Vec2::new(25.0 + k as f32 * 5.0, z), scale, sim_dt, kind, true);
+            let (z, facing) = creature_lane_position(self.time, k);
+            self.creature_lanes[k].tick(glam::Vec2::new(25.0 + k as f32 * 5.0, z), scale, sim_dt, kind, true, facing);
             let speed = (z - old_z).abs() / sim_dt.max(0.0001);
             self.legacy_lane_phase[k] += sim_dt * speed.max(0.5) * [1.1, 2.6, 2.05, 2.55][k];
         }
@@ -428,7 +428,7 @@ impl AnimLab {
                 let x = center + if mode == 0 { offset } else { 0.0 };
                 let ground = Vec3::new(x, 0.0, z);
                 let inst = CreatureInstance { pos_scale: [ground.x, ground.y, ground.z, scale],
-                    anim_params: [yaw, phase, 0.0], color: [210, 180, 155, 0] };
+                    anim_params: [yaw, phase, if take == 2 { self.creature_lanes[k].dynamics() } else { 0.0 }], color: [210, 180, 155, 0] };
                 renderer.submit_creature(id, inst, ground + Vec3::Y, 3.2 * scale.abs());
             }
         }
